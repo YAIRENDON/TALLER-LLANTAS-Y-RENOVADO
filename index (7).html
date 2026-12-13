@@ -1,0 +1,4057 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Control de Productividad, Inventario y Bonos - Taller Llantas</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --bg-card: #111827;
+    --bg-panel: #1e293b;
+    --bg-input: #0f172a;
+    --border: #334155;
+    --text: #f8fafc;
+    --text-muted: #94a3b8;
+    --primary: #2563eb;
+    --royal: #002060;
+    --radius: 12px;
+    --series-1: #338ced; /* horas productivas */
+    --series-2: #e76624; /* horas en el taller */
+  }
+  #chartTooltip {
+    position: fixed;
+    z-index: 300;
+    pointer-events: none;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    max-width: 280px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.45;
+  }
+
+  .hidden { display: none !important; }
+  .flex { display: flex; }
+  .flex-col { flex-direction: column; }
+  .items-center { align-items: center; }
+  .justify-between { justify-content: space-between; }
+  .justify-center { justify-content: center; }
+  .flex-wrap { flex-wrap: wrap; }
+  .gap-1 { gap: 0.35rem; }
+  .gap-2 { gap: 0.6rem; }
+  .gap-3 { gap: 1rem; }
+  .w-full { width: 100%; }
+  .mt-1 { margin-top: 0.35rem; }
+  .mt-2 { margin-top: 0.7rem; }
+  .mt-3 { margin-top: 1.1rem; }
+  .mb-1 { margin-bottom: 0.35rem; }
+  .mb-2 { margin-bottom: 0.7rem; }
+  .mb-3 { margin-bottom: 1.1rem; }
+  .text-xs { font-size: 0.76rem; }
+  .text-sm { font-size: 0.86rem; }
+  .text-base { font-size: 0.98rem; }
+  .text-lg { font-size: 1.15rem; }
+  .text-xl { font-size: 1.4rem; }
+  .text-2xl { font-size: 1.75rem; }
+  .font-bold { font-weight: 700; }
+  .font-mono { font-family: 'Consolas', 'Courier New', monospace; }
+  .text-muted { color: var(--text-muted); }
+  .text-center { text-align: center; }
+  .text-right { text-align: right; }
+
+  button, .btn {
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    padding: 0.58rem 0.95rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    color: #fff;
+    background: var(--primary);
+  }
+  button:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; transform: none; }
+  .btn-secondary { background: #334155; }
+  .btn-success { background: #059669; }
+  .btn-warning { background: #d97706; }
+  .btn-danger { background: #dc2626; }
+  .btn-royal { background: var(--royal); border: 1px solid #3b82f6; }
+  .btn-sm { padding: 0.35rem 0.65rem; font-size: 0.78rem; }
+
+  input, select {
+    background: var(--bg-input);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.58rem 0.75rem;
+    font-size: 0.9rem;
+    outline: none;
+    width: 100%;
+  }
+  input:focus, select:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  }
+  label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #cbd5e1;
+    margin-bottom: 0.28rem;
+  }
+
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.95rem;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .badge-superadmin { background: linear-gradient(135deg, #b45309, #f59e0b); color: #000; }
+  .badge-coord { background: #1d4ed8; color: #fff; }
+  .badge-nomina { background: #0f766e; color: #fff; }
+  .badge-tech { background: #334155; color: #e2e8f0; }
+  .badge-ok { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #059669; }
+  .badge-warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #d97706; }
+  .badge-err { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #dc2626; }
+
+  .topbar {
+    background: linear-gradient(90deg, #020617 0%, #002060 55%, #0f172a 100%);
+    border-bottom: 2px solid #2563eb;
+    padding: 0.75rem 1.2rem;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+  .live-clock-box {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid #3b82f6;
+    border-radius: 10px;
+    padding: 0.4rem 0.85rem;
+    text-align: right;
+  }
+  .live-clock-time {
+    font-family: 'Consolas', monospace;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #38bdf8;
+    letter-spacing: 1px;
+  }
+
+  .tabs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    background: var(--bg-card);
+    padding: 0.55rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+  .tab-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    padding: 0.52rem 0.85rem;
+    border-radius: 8px;
+    font-size: 0.84rem;
+  }
+  .tab-btn:hover { background: #1e293b; color: #fff; }
+  .tab-btn.active {
+    background: #2563eb;
+    color: #fff;
+    border-color: #60a5fa;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+  @media (max-width: 960px) {
+    .grid-3, .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 680px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+
+  /* LISTA DE SELECCIÓN MÚLTIPLE DE 21 ACTIVIDADES VMRS (SIN CONTADORES) */
+  .vmrs-checklist {
+    max-height: 295px;
+    overflow-y: auto;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0f172a;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .vmrs-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.52rem 0.65rem;
+    border-radius: 7px;
+    background: #1e293b;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    margin: 0;
+  }
+  .vmrs-item:hover { border-color: #475569; }
+  .vmrs-item.selected {
+    background: rgba(37, 99, 235, 0.22);
+    border-color: #3b82f6;
+  }
+  .vmrs-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #2563eb;
+    flex-shrink: 0;
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 16px;
+    background: #0f172a;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid #334155;
+  }
+  .progress-fill {
+    height: 100%;
+    transition: width 0.35s ease;
+    border-radius: 999px;
+  }
+
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+  table.data-table th {
+    background: #1e293b;
+    color: #e2e8f0;
+    text-align: left;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  table.data-table td {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid #1e293b;
+    vertical-align: middle;
+  }
+  table.data-table tr:hover td { background: rgba(30, 41, 59, 0.55); }
+
+  /* TABLA OFICIAL ESTILO EXCEL */
+  .excel-sheet {
+    background: #ffffff;
+    color: #000000;
+    padding: 1rem;
+    border-radius: 8px;
+    overflow-x: auto;
+    border: 2px solid #002060;
+  }
+  .excel-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: Calibri, Arial, sans-serif;
+    font-size: 12px;
+    color: #000;
+  }
+  .excel-table th, .excel-table td {
+    border: 1px solid #8ea9db;
+    padding: 5px 7px;
+    white-space: nowrap;
+  }
+  .excel-title-row {
+    background: #002060;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 14px;
+    text-align: center;
+  }
+  .excel-sub-row {
+    background: #d9e1f2;
+    color: #002060;
+    font-weight: bold;
+    text-align: center;
+  }
+  .excel-header {
+    background: #002060;
+    color: #ffffff;
+    font-weight: bold;
+    text-align: center;
+  }
+  .bono-azul { background-color: #0070c0 !important; color: #ffffff !important; font-weight: bold; }
+  .bono-verde { background-color: #00b050 !important; color: #ffffff !important; font-weight: bold; }
+  .bono-amarillo { background-color: #ffc000 !important; color: #000000 !important; font-weight: bold; }
+  .bono-naranja { background-color: #ed7d31 !important; color: #ffffff !important; font-weight: bold; }
+  .bono-rojo { background-color: #ff0000 !important; color: #ffffff !important; font-weight: bold; }
+
+  #toastContainer {
+    position: fixed;
+    bottom: 18px;
+    right: 18px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-width: 370px;
+  }
+  .toast {
+    background: #1e293b;
+    color: #fff;
+    border-left: 4px solid #3b82f6;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    font-size: 0.86rem;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.82);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 100;
+  }
+  .modal-box {
+    background: var(--bg-card);
+    border: 1px solid #475569;
+    border-radius: 14px;
+    max-width: 580px;
+    width: 100%;
+    padding: 1.35rem;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .photo-thumb {
+    width: 54px;
+    height: 42px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid #475569;
+    cursor: pointer;
+  }
+  .photo-preview-large {
+    max-width: 100%;
+    max-height: 220px;
+    border-radius: 8px;
+    border: 2px solid #10b981;
+    display: block;
+    margin-top: 0.5rem;
+  }
+
+  .login-wrapper {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.2rem;
+    background: radial-gradient(circle at top, #002060 0%, #090d16 65%);
+  }
+  .login-card {
+    max-width: 480px;
+    width: 100%;
+    background: #111827;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    padding: 1.75rem;
+    box-shadow: 0 20px 45px rgba(0,0,0,0.65);
+  }
+
+  @media print {
+    body { background: #fff !important; color: #000 !important; }
+    .topbar, .tabs-bar, #coordBonusBanner, #payrollActionButtons, #toastContainer { display: none !important; }
+    .card { box-shadow: none !important; border: none !important; padding: 0 !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="toastContainer"></div>
+<div id="chartTooltip" class="hidden"></div>
+<div id="cloudStatusBanner" class="hidden" style="position:sticky; top:0; z-index:200; background:#7f1d1d; color:#fff; padding:0.6rem 1rem; font-size:0.85rem; font-weight:600; text-align:center;"></div>
+<div id="appModal" class="modal-backdrop hidden">
+  <div class="modal-box" id="appModalContent"></div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- 1. PANTALLA DE INICIO DE SESIÓN POR ROLES Y PIN DE 4 DÍGITOS          -->
+<!-- ===================================================================== -->
+<section id="loginScreen" class="login-wrapper">
+  <div class="login-card">
+    <div class="text-center mb-3">
+      <div class="badge badge-superadmin mb-2">SISTEMA INTEGRAL DE TALLER DE LLANTAS</div>
+      <h1 class="text-xl font-bold">Control de Productividad, Inventario y Bonos</h1>
+      <p class="text-xs text-muted mt-1">Acceso confidencial por PIN de 4 dígitos • Evidencia fotográfica obligatoria</p>
+    </div>
+
+    <div class="panel mb-3 flex items-center justify-between">
+      <div>
+        <div class="text-xs text-muted">Fecha y Hora del Sistema</div>
+        <div id="loginLiveDate" class="text-xs font-bold">--/--/----</div>
+      </div>
+      <div id="loginLiveClock" class="live-clock-time">00:00:00</div>
+    </div>
+    <div class="text-center mb-3"><span class="badge badge-ok sync-badge">☁️ Guardado en la nube</span></div>
+
+    <form id="loginForm" class="flex flex-col gap-3">
+      <div>
+        <label for="loginRoleSelect">1. Selecciona tu Perfil de Acceso</label>
+        <select id="loginRoleSelect" required>
+          <option value="SUPERADMIN">548 - MANUEL YAIR RENDON JIMENEZ</option>
+          <option value="COORDINATOR">🛠️ Coordinador de Taller (462 - ORDUÑA ARAUJO ALAN MICHEL)</option>
+          <option value="NOMINA_GIO">💼 Ejecutivo de Nómina - GIO (Solo Lectura Oficial)</option>
+          <option value="NOMINA_JULIO">💼 Ejecutivo de Nómina - JULIO (Solo Lectura Oficial)</option>
+          <option value="TALACHERO">🔧 Talachero / Inspeccionista (Acceso Privado Individual)</option>
+        </select>
+      </div>
+
+      <div id="loginTechPickerWrap" class="hidden">
+        <label for="loginTechSelect">2. Selecciona tu Número de Empleado y Nombre</label>
+        <select id="loginTechSelect"></select>
+      </div>
+
+      <div>
+        <label for="loginPinInput">PIN de Seguridad (4 dígitos)</label>
+        <input type="password" id="loginPinInput" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="••••" required />
+        <p id="loginHintText" class="text-xs text-muted mt-1">548 - MANUEL YAIR RENDON JIMENEZ</p>
+      </div>
+
+      <button type="submit" class="w-full mt-1" style="padding: 0.75rem; font-size: 0.95rem;">
+        🔐 Ingresar al Sistema
+      </button>
+    </form>
+
+    <div class="mt-3 pt-2" style="border-top: 1px solid #1e293b;">
+      <p class="text-xs text-muted text-center">
+        Administración y Autorización de Nómina: <strong>548 - MANUEL YAIR RENDON JIMENEZ</strong><br/>
+        Coordinador de Taller: <strong>462 - ORDUÑA ARAUJO ALAN MICHEL</strong>
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<!-- 2. APLICACIÓN PRINCIPAL                                               -->
+<!-- ===================================================================== -->
+<div id="mainApp" class="hidden">
+  <header class="topbar">
+    <div class="container" style="padding: 0;">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-base">TALLER DE LLANTAS • PRODUCTIVIDAD Y BONOS</span>
+            <span id="headerRoleBadge" class="badge badge-superadmin">ADMIN</span>
+          </div>
+          <div id="headerUserInfo" class="text-xs text-muted mt-1">Usuario activo</div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div style="min-width: 230px;">
+            <select id="globalWeekSelect" title="Semana Operativa" style="padding: 0.42rem 0.65rem; font-size: 0.82rem; border-color: #3b82f6;"></select>
+          </div>
+
+          <div class="live-clock-box">
+            <div id="headerLiveClock" class="live-clock-time">00:00:00</div>
+            <div id="headerLiveDate" class="text-xs text-muted">--/--/----</div>
+          </div>
+
+          <span class="badge badge-ok sync-badge">☁️ Guardado en la nube</span>
+          <button type="button" id="btnChangeMyPin" class="btn-secondary btn-sm">🔑 Mi PIN</button>
+          <button type="button" id="btnLogout" class="btn-danger btn-sm">Salir</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- MONITOR DE BONO DE COORDINACIÓN (SOLO VISIBLE PARA YAIR #548 Y ALAN #462) -->
+    <section id="coordBonusBanner" class="card mb-3 hidden" style="border-color: #3b82f6; background: linear-gradient(135deg, #0f172a 0%, #172554 100%);">
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="badge badge-coord">SEGUIMIENTO DE PATIO Y BONO DE COORDINACIÓN</span>
+            <span id="coordBannerViewerNote" class="text-xs text-muted"></span>
+          </div>
+          <h2 class="text-lg font-bold mt-1">Coordinador de Taller: #462 ORDUÑA ARAUJO ALAN MICHEL</h2>
+          <p class="text-xs text-muted">Avance en vivo del patio (Base: <span id="coordGlobalBaseHrs">0</span> hrs | Producidas: <span id="coordGlobalProdHrs">0</span> hrs)</p>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-muted">Productividad Global Patio</div>
+          <div id="coordGlobalPct" class="text-2xl font-bold" style="color: #38bdf8;">0.00%</div>
+          <div id="coordBonusAmount" class="text-lg font-bold" style="color: #34d399;">Bono Proyectado: $0.00 MXN</div>
+        </div>
+      </div>
+      <div class="mt-2">
+        <div class="progress-track">
+          <div id="coordProgressBar" class="progress-fill" style="width: 0%; background: #ef4444;"></div>
+        </div>
+        <div class="flex justify-between flex-wrap text-xs mt-1 text-muted">
+          <span>Meta Amarilla (85% = $2,060.00): <strong id="coordMissing85" style="color:#fbbf24;">--</strong></span>
+          <span>Meta Verde (100% = $2,557.75): <strong id="coordMissing100" style="color:#34d399;">--</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <nav id="mainTabsBar" class="tabs-bar"></nav>
+
+    <!-- =============================================================== -->
+    <!-- VISTA A: CAPTURA DE ORDEN POR UNIDAD (SELECCIÓN MÚLTIPLE VMRS)  -->
+    <!-- =============================================================== -->
+    <section id="viewCapture" class="view-section hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="text-lg font-bold mb-1">📝 Registro de Orden por Unidad e Inventario Físico</h2>
+          <p class="text-xs text-muted mb-3">Marca <strong>todas las actividades realizadas</strong> a la unidad en esta orden y adjunta la <strong>foto obligatoria del inventario físico</strong>.</p>
+
+          <form id="serviceCaptureForm" class="flex flex-col gap-3">
+            <div class="grid-2">
+              <div>
+                <label for="capTechSelect">Técnico Ejecutor</label>
+                <select id="capTechSelect" required></select>
+              </div>
+              <div>
+                <label for="capDateInput">Fecha de Operación</label>
+                <input type="date" id="capDateInput" required />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label for="capUnitInput">Unidad / Económico (Teclado Libre)</label>
+                <input type="text" id="capUnitInput" placeholder="Ej. 1801, TR-104, REM-22" style="text-transform: uppercase;" required />
+              </div>
+              <div>
+                <label for="capFolioInput">Folio de Inventario Físico</label>
+                <input type="text" id="capFolioInput" placeholder="Ej. INV-4701" style="text-transform: uppercase;" required />
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <span class="text-xs text-muted">Hora de Registro:</span>
+                  <strong id="capLiveTimeDisplay" class="font-mono text-sm ml-1" style="color:#38bdf8;">00:00:00</strong>
+                </div>
+                <div id="capTimeModeControls" class="flex items-center gap-2">
+                  <label style="margin:0; display:flex; align-items:center; gap:5px; cursor:pointer; font-size:0.78rem;">
+                    <input type="checkbox" id="capManualTimeToggle" style="width:auto;" />
+                    <span>Hora manual (Admin/Coord)</span>
+                  </label>
+                  <input type="time" id="capManualTimeInput" class="hidden" style="width:125px; padding:0.3rem 0.5rem; font-size:0.8rem;" />
+                </div>
+              </div>
+            </div>
+
+            <!-- OPERACIÓN VMRS Y AUXILIO VIAL -->
+            <div class="grid-2">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label style="margin:0;">Operaciones Estandarizadas (Selección Múltiple VMRS)</label>
+                  <span id="capSelectedOpsCount" class="badge badge-coord">0 seleccionadas</span>
+                </div>
+                <input type="text" id="capOpSearchInput" placeholder="🔍 Filtrar código o palabra clave (ej. RINES, DELANTERA, 77932)..." style="margin-bottom:0.45rem; padding:0.42rem 0.65rem; font-size:0.82rem;" />
+<button type="button" id="btnQuickWasteLoad" class="btn-warning btn-sm w-full mb-2" style="justify-content: space-between; border: 1px solid #fbbf24;">
+  <span>♻️ Agregar / Quitar Carga de Desecho (77998-DES - 360 min)</span>
+  <span id="quickWasteStatus" class="badge badge-tech">Inactivo</span>
+</button>
+<div id="capOpChecklist"style="max-height: 225px; overflow-y: auto; background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; padding: 0.45rem; display: flex; flex-direction: column; gap: 0.35rem;"></div>
+              </div>
+              <div>
+                <label for="capAuxSelect">Modalidad de Atención</label>
+                <select id="capAuxSelect">
+                  <option value="1">Taller Patio (Estándar x1.0)</option>
+                  <option value="AUX">Auxilio Vial / Rescate Carretero (x1.5)</option>
+                </select>
+                <div class="panel mt-2 text-xs text-muted">
+                  <strong>💡 Tip de Patio:</strong> Puedes marcar varias actividades realizadas a la misma unidad dentro de esta orden con una sola fotografía de inventario.
+                </div>
+              </div>
+            </div>
+
+            <!-- TRABAJO EN EQUIPO DECLARADO -->
+            <div class="panel">
+              <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                <input type="checkbox" id="capTeamToggle" style="width:auto;" />
+                <span>🤝 Trabajo en Equipo (Dividir minutos entre compañeros participantes)</span>
+              </label>
+              <div id="capTeamPartnersBox" class="mt-2 hidden">
+                <p class="text-xs text-muted mb-1">Selecciona los compañeros que trabajaron contigo en esta unidad:</p>
+                <div id="capTeamCheckboxes" class="grid-2 text-xs"></div>
+              </div>
+            </div>
+
+            <!-- FOTO OBLIGATORIA INVENTARIO FÍSICO -->
+            <div class="panel" style="border-color: #f59e0b;">
+              <label for="capPhotoInput">📸 Foto Obligatoria de Inventario Físico (Cámara o Galería)</label>
+              <input type="file" id="capPhotoInput" accept="image/*" capture="environment" />
+              <div id="capPhotoStatus" class="text-xs mt-1" style="color: #fbbf24;">⚠️ Pendiente: Debes capturar o adjuntar la foto del inventario físico y marcar al menos 1 actividad.</div>
+              <img id="capPhotoPreview" class="photo-preview-large hidden" alt="Vista previa inventario" />
+            </div>
+
+            <div class="panel flex items-center justify-between">
+              <span class="text-xs text-muted">Total Acreditado en esta Orden:</span>
+              <span id="capCalculatedMins" class="font-bold text-base" style="color: #34d399;">0 min (0.00 hrs)</span>
+            </div>
+
+            <button type="submit" id="btnSaveService" class="btn-success w-full" style="padding: 0.75rem; font-size: 0.95rem;" disabled>
+              💾 Guardar Orden de Unidad (Requiere Foto y Actividad)
+            </button>
+          </form>
+        </div>
+
+        <!-- BITÁCORA DE ÓRDENES DE LA SEMANA -->
+        <div class="card">
+          <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+            <h2 class="text-lg font-bold">📋 Bitácora de Órdenes de la Semana</h2>
+            <span id="logCountBadge" class="badge badge-tech">0 órdenes</span>
+          </div>
+          <p class="text-xs text-muted mb-3" id="logScopeSubtitle">Mostrando órdenes registradas en la semana.</p>
+
+          <div class="table-wrap" style="max-height: 680px; overflow-y: auto;">
+            <table class="data-table">
+        <thead>
+          <tr>
+            <th>Fecha/Hora</th>
+            <th>Técnico</th>
+            <th>Unidad / Folio</th>
+            <th>Actividades Realizadas</th>
+            <th>Mins</th>
+            <th>Foto</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+              <tbody id="serviceLogTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA B: TABLERO PRIVADO INDIVIDUAL DEL TALACHERO               -->
+    <!-- =============================================================== -->
+    <section id="viewMyDashboard" class="view-section hidden">
+      <div class="card mb-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <span class="badge badge-ok">MI ESPACIO PRIVADO • CONFIDENCIAL</span>
+            <h2 id="myDashName" class="text-xl font-bold mt-1">Nombre del Técnico</h2>
+            <p id="myDashMeta" class="text-xs text-muted">ID • Categoría • Taller</p>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-muted">Bono Semanal Proyectado</div>
+            <div id="myDashBonus" class="text-2xl font-bold" style="color: #34d399;">$0.00 MXN</div>
+            <div id="myDashLevelBadge" class="badge badge-tech mt-1">Nivel</div>
+          </div>
+        </div>
+
+        <div id="myDashPenaltyAlert" class="panel mt-3 hidden" style="border-color: #ef4444; background: rgba(127, 29, 29, 0.35);">
+          <div class="font-bold text-sm" style="color: #fca5a5;">⚠️ PENALIZACIÓN ACTIVA POR NORMA (-30.00 HORAS)</div>
+          <div id="myDashPenaltyDetail" class="text-xs mt-1"></div>
+        </div>
+
+        <div id="myDashTardyAlert" class="panel mt-3 hidden" style="border-color: #f59e0b; background: rgba(120, 53, 15, 0.35);">
+          <div class="font-bold text-sm" style="color: #fcd34d;">⏰ AVISO DE PUNTUALIDAD Y CHECADAS</div>
+          <div id="myDashTardyDetail" class="text-xs mt-1"></div>
+        </div>
+
+        <div class="grid-4 mt-3">
+          <div class="panel">
+            <div class="text-xs text-muted">Horas Producidas Netas</div>
+            <div id="myDashNetHours" class="text-xl font-bold mt-1">0.00 hrs</div>
+            <div class="text-xs text-muted">Base semanal: 48.00 hrs</div>
+          </div>
+          <div class="panel">
+            <div class="text-xs text-muted">Productividad Individual</div>
+            <div id="myDashPct" class="text-xl font-bold mt-1" style="color:#38bdf8;">0.00%</div>
+            <div class="text-xs text-muted">Meta 100% = 48.00 hrs</div>
+          </div>
+          <div class="panel">
+            <div class="text-xs text-muted">Órdenes / Unidades</div>
+            <div id="myDashServicesCount" class="text-xl font-bold mt-1">0</div>
+            <div class="text-xs text-muted">Con foto de inventario</div>
+          </div>
+          <div class="panel">
+            <div class="text-xs text-muted">Retardos en la Semana</div>
+            <div id="myDashTardiesCount" class="text-xl font-bold mt-1">0 / 3</div>
+            <div class="text-xs text-muted">3 retardos = cancela bono</div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <div class="flex justify-between text-xs mb-1">
+            <span>Progreso hacia Bono Máximo (52.00 hrs / 108%)</span>
+            <span id="myDashNextGoalText" class="font-bold"></span>
+          </div>
+          <div class="progress-track">
+            <div id="myDashProgressBar" class="progress-fill" style="width: 0%; background: #2563eb;"></div>
+          </div>
+        </div>
+
+        <div class="mt-3 grid-3 text-xs">
+          <div class="panel"><span class="badge bono-azul">AZUL ≥ 108% (52h)</span> <strong>$2,557.75</strong></div>
+          <div class="panel"><span class="badge bono-verde">VERDE ≥ 96% (46h)</span> <strong>$2,344.00</strong></div>
+          <div class="panel"><span class="badge bono-amarillo">AMARILLO ≥ 83% (40h)</span> <strong>$2,060.41</strong></div>
+          <div class="panel"><span class="badge bono-naranja">NARANJA ≥ 71% (34h)</span> <strong>$1,611.86</strong></div>
+          <div class="panel"><span class="badge bono-rojo">ROJO &lt; 71% (&lt;34h)</span> <strong>$0.00</strong></div>
+          <div class="panel"><strong>Regla Puntualidad:</strong> 3 retardos L-D = Bono $0.00</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="text-base font-bold mb-2">📂 Mis Órdenes Registradas en la Semana</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Fecha y Hora</th>
+                <th>Unidad</th>
+                <th>Folio Inventario</th>
+                <th>Actividades Realizadas</th>
+                <th>Modalidad</th>
+                <th>Minutos Netos</th>
+                <th>Foto</th>
+              </tr>
+            </thead>
+            <tbody id="myDashHistoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA C: DETECTOR DE UNIDADES DUPLICADAS Y TRABAJO EN EQUIPO    -->
+    <!-- =============================================================== -->
+    <section id="viewDuplicates" class="view-section hidden">
+      <div class="card">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <div>
+            <h2 class="text-lg font-bold">🔍 Detector de Unidades Duplicadas y Trabajo en Equipo</h2>
+            <p class="text-xs text-muted">Supervisión operativa para dividir tiempos en equipo, anular duplicados (0 min) o validar trabajos independientes.</p>
+          </div>
+          <span id="dupCountBadge" class="badge badge-warn">0 alertas</span>
+        </div>
+        <div id="duplicatesContainer" class="flex flex-col gap-3"></div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA D: CONTROL DE CHECADAS Y RETARDOS (LUNES A DOMINGO)       -->
+    <!-- =============================================================== -->
+    <section id="viewAttendance" class="view-section hidden">
+      <div class="card">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <div>
+            <h2 class="text-lg font-bold">⏰ Control de Checadas, Turnos Rolados y Retardos (Lunes a Domingo)</h2>
+            <p class="text-xs text-muted">Turnos L-V: 08:00-17:00, 09:00-18:00, 11:00-20:00 | Sábado: 08:00-16:00 | Domingo: 08:00-15:00. Tolerancia: <strong id="attToleranceLabel">10</strong> min. <strong>3 retardos = Bono $0.00</strong>.<br/>
+            Registra <strong>entrada y salida</strong>: se suman las horas que cada técnico estuvo en el taller y se comparan con sus horas productivas (descuento de comida: <strong id="attLunchLabel">0</strong> min por día). Al elegir técnico y día se cargan sus horas para corregirlas.</p>
+          </div>
+        </div>
+
+        <form id="attendanceForm" class="panel mb-3">
+          <div class="grid-4">
+            <div>
+              <label for="attTechSelect">Técnico</label>
+              <select id="attTechSelect" required></select>
+            </div>
+            <div>
+              <label for="attDaySelect">Día de la Semana</label>
+              <select id="attDaySelect" required>
+            <option value="LUN">Lunes</option>
+            <option value="MAR">Martes</option>
+            <option value="MIE">Miércoles</option>
+            <option value="JUE">Jueves</option>
+            <option value="VIE">Viernes</option>
+            <option value="SAB">Sábado</option>
+            <option value="DOM">Domingo</option>
+          </select>
+        </div>
+        <div>
+          <label for="attShiftSelect">Turno Asignado</label>
+          <select id="attShiftSelect" required>
+            <option value="08:00">08:00 - 17:00 (8 a 5)</option>
+            <option value="09:00">09:00 - 18:00 (9 a 6)</option>
+            <option value="11:00">11:00 - 20:00 (11 a 8)</option>
+            <option value="DESCANSO">Descanso Programado</option>
+            <option value="BORRAR">🗑️ Borrar / Limpiar Checada</option>
+          </select>
+        </div>
+        <div>
+              <label>Hora de Entrada → Hora de Salida</label>
+              <div class="flex gap-1">
+                <input type="time" id="attCheckInInput" value="08:00" title="Hora de entrada" />
+                <input type="time" id="attCheckOutInput" title="Hora de salida (puedes dejarla vacía y ponerla después)" />
+                <button type="submit" class="btn-success">Registrar</button>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID / Técnico</th>
+                <th>Lun</th>
+                <th>Mar</th>
+                <th>Mié</th>
+                <th>Jue</th>
+                <th>Vie</th>
+                <th>Sáb</th>
+                <th>Dom</th>
+                <th>Hrs en Taller</th>
+                <th>Hrs Productivas</th>
+                <th>Aprovechamiento</th>
+                <th>Total Retardos</th>
+                <th>Estado Bono</th>
+              </tr>
+            </thead>
+            <tbody id="attendanceMatrixBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA E: INCIDENCIAS (-30 HRS POR NORMA) Y KPI MENSUAL CALIDAD  -->
+    <!-- =============================================================== -->
+    <section id="viewIncidents" class="view-section hidden">
+      <div class="grid-2 mb-3">
+        <div id="incidentFormCard" class="card" style="border-color: #dc2626;">
+          <h2 class="text-lg font-bold mb-1">⚠️ Penalización de -30 Horas por Norma (Exclusivo Yair #548)</h2>
+          <p class="text-xs text-muted mb-3">Descuenta <strong>30.00 horas (1,800 minutos)</strong> al técnico responsable por mala reparación o garantía y suma al KPI mensual de calidad.</p>
+
+          <form id="incidentForm" class="flex flex-col gap-3">
+            <div class="grid-2">
+              <div>
+                <label for="incTechSelect">Técnico Responsable</label>
+                <select id="incTechSelect" required></select>
+              </div>
+              <div>
+                <label for="incUnitInput">Unidad Afectada</label>
+                <input type="text" id="incUnitInput" placeholder="Ej. TR-104" style="text-transform: uppercase;" required />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label for="incTypeSelect">Tipo de Incidencia</label>
+                <select id="incTypeSelect" required>
+                  <option value="MALA_REPARACION">Mala Reparación (-30.00 hrs)</option>
+                  <option value="GARANTIA">Garantía / Retrabajo (-30.00 hrs)</option>
+                </select>
+              </div>
+              <div>
+                <label for="incDateInput">Fecha de Detección</label>
+                <input type="date" id="incDateInput" required />
+              </div>
+            </div>
+            <div>
+              <label for="incReasonInput">Descripción Técnica / Dictamen</label>
+              <input type="text" id="incReasonInput" placeholder="Ej. Fuga en válvula mal asentada / Ponchadura reincidente" required />
+            </div>
+            <button type="submit" class="btn-danger w-full">⚠️ Aplicar Descuento de -30.00 Horas por Norma</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <div>
+              <h2 class="text-lg font-bold">📊 KPI Mensual de Calidad y Garantías</h2>
+              <p class="text-xs text-muted">Consolidado mensual de unidades atendidas vs. incidencias.</p>
+            </div>
+            <select id="kpiMonthSelect" style="width: 170px;"></select>
+          </div>
+
+          <div class="grid-3 mb-3">
+            <div class="panel text-center">
+              <div class="text-xs text-muted">Tasa de Calidad Mensual</div>
+              <div id="kpiQualityPct" class="text-2xl font-bold mt-1" style="color: #34d399;">100.0%</div>
+            </div>
+            <div class="panel text-center">
+              <div class="text-xs text-muted">Incidencias del Mes</div>
+              <div id="kpiTotalIncidents" class="text-2xl font-bold mt-1" style="color: #f87171;">0</div>
+              <div id="kpiBreakdownText" class="text-xs text-muted">0 Mala Rep. • 0 Garantías</div>
+            </div>
+            <div class="panel text-center">
+              <div class="text-xs text-muted">Horas Penalizadas</div>
+              <div id="kpiPenaltyHours" class="text-2xl font-bold mt-1" style="color: #fbbf24;">0 hrs</div>
+            </div>
+          </div>
+
+          <h3 class="text-sm font-bold mb-2">Índice Mensual de Calidad por Técnico</h3>
+          <div class="table-wrap" style="max-height: 230px; overflow-y: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Técnico</th>
+                  <th>Órdenes Mes</th>
+                  <th>Incidencias</th>
+                  <th>Hrs Penalizadas</th>
+                  <th>Estatus Calidad</th>
+                </tr>
+              </thead>
+              <tbody id="kpiTechTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="text-base font-bold mb-2">Historial de Incidencias Aplicadas en la Semana</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Técnico</th>
+                <th>Unidad</th>
+                <th>Tipo</th>
+                <th>Dictamen</th>
+                <th>Penalización</th>
+                <th>Aplicada Por</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="incidentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA F: TABLA OFICIAL DE NÓMINA (AUTORIZACIÓN EXCLUSIVA YAIR)  -->
+    <!-- =============================================================== -->
+    <section id="viewPayroll" class="view-section hidden">
+      <div class="card mb-3">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <div>
+            <h2 class="text-lg font-bold">📑 Tabla Oficial de Productividad y Bono Semanal (Nómina)</h2>
+            <p class="text-xs text-muted">Vista ejecutiva para <strong>Gio</strong> y <strong>Julio</strong>. La autorización formal y notificación por correo es facultad exclusiva de <strong>Manuel Yair Rendón Jiménez (#548)</strong>.</p>
+          </div>
+          <div id="payrollActionButtons" class="flex items-center gap-2 flex-wrap">
+            <button type="button" id="btnCopyExcelTable" class="btn-royal">📋 Copiar Tabla con Colores</button>
+            <button type="button" onclick="window.print()" class="btn-secondary">🖨️ Imprimir / PDF</button>
+            <button type="button" id="btnAuthorizePayroll" class="btn-success hidden">✅ Autorizar Bono y Notificar a Gio y Julio</button>
+            <button type="button" id="btnRevokePayroll" class="btn-warning hidden">🔓 Revocar Autorización</button>
+          </div>
+        </div>
+
+        <div id="payrollAuthBanner" class="panel mb-3 flex items-center justify-between flex-wrap gap-2">
+          <div id="payrollAuthStatusText" class="text-sm font-bold">⏳ Pendiente de autorización formal de Yair (#548)</div>
+          <div id="payrollAuthMetaText" class="text-xs text-muted"></div>
+        </div>
+
+        <div id="officialExcelContainer" class="excel-sheet"></div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA H: GRÁFICA MENSUAL DE PRODUCTIVIDAD (SOLO YAIR #548)      -->
+    <!-- =============================================================== -->
+    <section id="viewMonthlyChart" class="view-section hidden">
+      <div class="card">
+        <div class="mb-3">
+          <span class="badge badge-superadmin">PERFIL 548 - MANUEL YAIR</span>
+          <h2 id="monthChartTitle" class="text-lg font-bold mt-1">Productividad de Técnicos del Mes</h2>
+          <p id="monthChartSubtitle" class="text-xs text-muted"></p>
+          <p class="text-xs text-muted">El mes se toma de la semana elegida arriba. Cambia la semana para ver otro mes.</p>
+        </div>
+        <div id="monthChartsContainer"></div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- VISTA G: PANEL MAESTRO EXCLUSIVO DE YAIR (#548)                 -->
+    <!-- =============================================================== -->
+    <section id="viewSuperAdmin" class="view-section hidden">
+      <div class="card mb-3" style="border-color: #f59e0b;">
+        <div class="mb-2">
+          <span class="badge badge-superadmin">ADMINISTRACIÓN DEL SISTEMA</span>
+          <h2 class="text-lg font-bold mt-1">548 - MANUEL YAIR RENDON JIMENEZ</h2>
+          <p class="text-xs text-muted">Control total de semanas operativas, parámetros maestros, plantilla de personal y restablecimiento de PINs.</p>
+        </div>
+
+        <div class="grid-3 mt-3">
+          <div class="panel">
+            <h3 class="text-sm font-bold mb-2">📅 Crear Nueva Semana Operativa</h3>
+            <form id="newWeekForm" class="flex flex-col gap-2">
+              <div>
+                <label for="nwTitle">Nombre / Etiqueta de Semana</label>
+                <input type="text" id="nwTitle" placeholder="Ej. Semana 48: Del 23 al 29 Nov 2026" required />
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label for="nwStart">Fecha Inicio (Lun)</label>
+                  <input type="date" id="nwStart" required />
+                </div>
+                <div>
+                  <label for="nwEnd">Fecha Fin (Dom)</label>
+                  <input type="date" id="nwEnd" required />
+                </div>
+              </div>
+              <button type="submit" class="btn-success btn-sm mt-1">➕ Crear y Activar Semana</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h3 class="text-sm font-bold mb-2">⚙️ Parámetros Maestros del Sistema</h3>
+            <form id="masterParamsForm" class="flex flex-col gap-2">
+              <div>
+                <label for="mpTolerance">Tolerancia de Retardo (minutos)</label>
+                <input type="number" id="mpTolerance" min="0" max="60" required />
+              </div>
+              <div>
+                <label for="mpAuxMult">Multiplicador Auxilio Vial (ej. 1.5)</label>
+                <input type="number" id="mpAuxMult" step="0.1" min="1" max="3" required />
+              </div>
+              <div>
+                <label for="mpTeamWindow">Ventana Detección Equipo (minutos)</label>
+                <input type="number" id="mpTeamWindow" min="5" max="120" required />
+              </div>
+              <div>
+                <label for="mpLunch">Descuento de comida por día (minutos)</label>
+                <input type="number" id="mpLunch" min="0" max="120" />
+              </div>
+              <button type="submit" class="btn-primary btn-sm mt-1">💾 Guardar Parámetros Maestros</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h3 class="text-sm font-bold mb-2">🔐 Control de Accesos Coordinación y Nómina</h3>
+            <div class="flex flex-col gap-2 text-xs">
+              <div class="flex items-center justify-between p-2" style="background:#0f172a; border-radius:6px;">
+                <div>
+                  <strong>#462 Alan Michel Orduña</strong><br/>
+                  <span class="text-muted">Coordinador • PIN: <span id="saPinAlan">0462</span></span>
+                </div>
+                <button type="button" class="btn-warning btn-sm" onclick="resetStaffPin('COORDINATOR')">Reset PIN</button>
+              </div>
+              <div class="flex items-center justify-between p-2" style="background:#0f172a; border-radius:6px;">
+                <div>
+                  <strong>GIO (Nómina)</strong><br/>
+                  <span class="text-muted">Solo Lectura • PIN: <span id="saPinGio">1111</span></span>
+                </div>
+                <button type="button" class="btn-warning btn-sm" onclick="resetStaffPin('NOMINA_GIO')">Reset PIN</button>
+              </div>
+              <div class="flex items-center justify-between p-2" style="background:#0f172a; border-radius:6px;">
+                <div>
+                  <strong>JULIO (Nómina)</strong><br/>
+                  <span class="text-muted">Solo Lectura • PIN: <span id="saPinJulio">2222</span></span>
+                </div>
+                <button type="button" class="btn-warning btn-sm" onclick="resetStaffPin('NOMINA_JULIO')">Reset PIN</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3" style="border-color:#10b981;">
+        <h3 class="text-base font-bold mb-1">💾 Respaldo de la Base de Datos</h3>
+        <p class="text-xs text-muted mb-2">Descarga una copia completa (con fotos) o importa un respaldo anterior. <strong>Importar solo agrega lo que falta</strong>: nunca borra ni cambia lo que ya está en la nube.</p>
+        <div class="flex gap-2 flex-wrap items-center">
+          <button type="button" id="btnExportBackup" class="btn-royal btn-sm">📤 Descargar Respaldo Completo</button>
+          <button type="button" id="btnResyncLegacy" class="btn-warning btn-sm" title="Copia lo que falte de las colecciones anteriores (ordenes, semanas, taller_llantas_estado). No borra nada.">🔄 Traer datos de la versión anterior</button>
+          <label for="importBackupInput" class="btn btn-success btn-sm" style="margin:0; color:#fff;">📥 Importar Respaldo (.txt / .json)</label>
+          <input type="file" id="importBackupInput" accept=".txt,.json,application/json,text/plain" class="hidden" />
+          <span id="backupProgress" class="text-xs text-muted"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <div>
+            <h3 class="text-base font-bold">👥 Gestión de Plantilla Oficial de Talacheros e Inspeccionistas</h3>
+            <p class="text-xs text-muted">Altas, bajas, cambio de taller/categoría y restablecimiento de PINs.</p>
+          </div>
+          <button type="button" id="btnOpenAddTechModal" class="btn-success btn-sm">➕ Alta de Nuevo Técnico</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>No. Emp</th>
+                <th>Nombre Completo</th>
+                <th>Categoría</th>
+                <th>Taller</th>
+                <th>PIN Actual</th>
+                <th>Estado</th>
+                <th>Acciones Administrador</th>
+              </tr>
+            </thead>
+            <tbody id="superAdminTechTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Firebase SDK v10 (Compat para integración directa en un solo HTML) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+/* ==========================================================================
+   0. CONEXIÓN EN TIEMPO REAL CON FIREBASE FIRESTORE (productividad-llantas)
+   ========================================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyC3htoCrYj_5xIK09HJArSev26lYSs-KNI",
+  authDomain: "productividad-llantas.firebaseapp.com",
+  projectId: "productividad-llantas",
+  storageBucket: "productividad-llantas.firebasestorage.app",
+  messagingSenderId: "233239159148",
+  appId: "1:233239159148:web:d32fd2b04be2f95cf55349",
+  measurementId: "G-J6YPBW6Z04"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+// Guarda en el teléfono lo que se captura sin señal y lo sube solo al volver la conexión
+db.enablePersistence({ synchronizeTabs: true }).catch(err => console.warn("Caché sin conexión no disponible:", err && err.code));
+const serverTimestamp = () => firebase.firestore.FieldValue.serverTimestamp();
+// Base anterior (solo se LEE una vez para migrar; nunca se borra)
+const LEGACY_DOC_REF = db.collection("taller_llantas_estado").doc("estado_global_v1");
+// Base nueva, separada
+const META_REF = db.collection("tl_meta").doc("principal");
+const SRV_COL = db.collection("tl_servicios");
+const PHOTO_COL = db.collection("tl_fotos");
+const ATT_COL = db.collection("tl_asistencia");
+const INC_COL = db.collection("tl_incidencias");
+
+/* ==========================================================================
+   1. CATÁLOGO OFICIAL DE 21 OPERACIONES ESTANDARIZADAS (VMRS)
+   ========================================================================== */
+const VMRS_OPERATIONS = [
+  { code: "77122-2", name: "Cubiertas de rueda y tapas de tuercas, nuevo montaje (accesorios)", patioTag: "", mins: 6 },
+  { code: "77010-2", name: "Inventario de Neumáticos, Inspección (Tracto/Camión/Rem)", patioTag: "", mins: 18 },
+  { code: "77171-4", name: "Llanta, limpieza (una rueda)", patioTag: "RINES DE AFUERA (MÁX. 6)", mins: 12 },
+  { code: "77031-2", name: "Medición de la presión de los neumáticos (Tractocamión)", patioTag: "", mins: 18 },
+  { code: "77015-3", name: "Monitorización presión neumáticos, remolque (PSI), test", patioTag: "", mins: 12 },
+  { code: "77615-3", name: "Neumático, medición de profundidad de la banda de rodadura (Dispositivos digitales) (Tracto/Camión/Rem)", patioTag: "INSPECCIONISTA DE CAMPO", mins: 18 },
+  { code: "77932-2", name: "Neumático, sustitución, rueda desmontada", patioTag: "CANTIDAD DE LLANTAS CAMBIADAS", mins: 12 },
+  { code: "77205-3", name: "Ruedas delanteras, desmontaje/montaje (un lado), incluyendo apriete de tuercas con par", patioTag: "UNA SOLA LLANTA DELANTERA", mins: 30 },
+  { code: "77038-2", name: "Ruedas delanteras, desmontaje-montaje (dos lados), incluyendo apriete de tuercas con par", patioTag: "AMBAS LLANTAS DELANTERAS", mins: 51 },
+  { code: "77040-2", name: "Ruedas de eje loco, desmontaje-montaje (un lado), incluyendo apriete de tuercas con par", patioTag: "", mins: 36 },
+  { code: "77069-2", name: "Rueda exterior de eje loco (arrastre), desmontaje-montaje (un lado - 1 rueda), incluyendo apriete de tuercas", patioTag: "", mins: 30 },
+  { code: "77100-2", name: "Rueda y decoración (Quemado) de rueda, número de operación secundaria", patioTag: "CANTIDAD DE LLANTAS QUEMADAS (MÁX. 10)", mins: 6 },
+  { code: "77062-2", name: "Ruedas de eje loco (arrastre), desmontaje-montaje (ambos lados - 4 ruedas), incluyendo apriete de tuercas", patioTag: "", mins: 60 },
+  { code: "77034-2", name: "Ruedas propulsoras (tracción), desmontaje/montaje (un lado)", patioTag: "", mins: 42 },
+  { code: "77039-2", name: "Ruedas propulsoras (tracción), desmontaje-montaje (un lado Ext. 1 rueda), incluyendo apriete de tuercas", patioTag: "", mins: 30 },
+  { code: "77016-2", name: "Ruedas propulsoras (tracción), desmontaje-montaje (dos lados - 4 ruedas), incluyendo apriete de tuercas", patioTag: "", mins: 66 },
+  { code: "77032-2", name: "Ruedas, equilibrado con equilibradora (Balanceadora)", patioTag: "", mins: 12 },
+  { code: "77012-2", name: "Sensor de presión de inflado de neumático, sustitución", patioTag: "", mins: 42 },
+  { code: "77150-3", name: "Tuercas de rueda, control de apriete", patioTag: "", mins: 6 },
+{ code: "77305-2", name: "Reparación de neumático (Talacha)", patioTag: "CANTIDAD DE TALACHAS (MÁX. 10)", mins: 42 },  { code: "77999-AUX", name: "Auxilio Vial / Rescate en Ruta (Maniobra completa)", patioTag: "", mins: 60 },
+  { code: "77998-DES", name: "Carga de Desecho / Retiro de Neumáticos Inservibles", patioTag: "CARGA DE DESECHO", mins: 360 }
+];
+
+function formatOpDisplayHtml(op) {
+  const tagHtml = op.patioTag
+    ? ` <span class="badge badge-warn" style="font-size:0.7rem; vertical-align:middle;">(${op.patioTag})</span>`
+    : "";
+  return `<strong>${op.code}</strong> • ${op.name}${tagHtml}`;
+}
+
+/* ==========================================================================
+   2. BASE DE DATOS SEPARADA (v5): CADA COSA EN SU PROPIO REGISTRO
+   - tl_meta/principal  -> configuración, PINs, técnicos y semanas
+   - tl_servicios/<id>  -> una orden por documento (sin foto)
+   - tl_fotos/<id>      -> una foto por documento
+   - tl_asistencia/<semana_tecnico> -> checadas
+   - tl_incidencias/<id> -> penalizaciones
+   Ningún celular vuelve a sobrescribir lo que guardaron los demás.
+   ========================================================================== */
+const LEGACY_STORAGE_KEY = "TALLER_LLANTAS_V4_YAIR_ADMIN";
+const ACTIVE_WEEK_KEY = "TL_V5_SEMANA_ACTIVA";
+
+const DEFAULT_STATE = {
+  config: {
+    toleranceMins: 10,
+    auxMultiplier: 1.5,
+    teamWindowMins: 20,
+    weeklyBaseHours: 48,
+    lunchMins: 0
+  },
+  staffPins: {
+    SUPERADMIN: { id: "548", name: "MANUEL YAIR RENDON JIMENEZ", email: "yair.rendon@taller.com", pin: "0548" },
+    COORDINATOR: { id: "462", name: "ORDUÑA ARAUJO ALAN MICHEL", email: "alan.orduna@taller.com", pin: "0462" },
+    NOMINA_GIO: { id: "GIO", name: "GIO (EJECUTIVO DE NÓMINA)", email: "gio.nomina@taller.com", pin: "1111" },
+    NOMINA_JULIO: { id: "JULIO", name: "JULIO (EJECUTIVO DE NÓMINA)", email: "julio.nomina@taller.com", pin: "2222" }
+  },
+  technicians: [
+    { id: "571", name: "CARDOSO VALENCIA ALFREDO OMAR", pin: "0571", pinCustomized: false, category: "INSPECCIONISTA", workshop: "LLANTAS FARADAY", active: true },
+    { id: "585", name: "MUEDANO IBAÑEZ CRISTIAN MAURICIO", pin: "0585", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "641", name: "MIKEY FUENTES FLORES", pin: "0641", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "666", name: "VILLAFRANCO MIRANDA SAUL", pin: "0666", pinCustomized: false, category: "INSPECCIONISTA", workshop: "LLANTAS FARADAY", active: true },
+    { id: "680", name: "HERNANDEZ MIRANDA JOSUE CALEB", pin: "0680", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "682", name: "ANTONIO MARTINEZ CERA", pin: "0682", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS EXPRESS", active: true },
+    { id: "703", name: "ELIAS FLORES HERNANDEZ", pin: "0703", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY NOCHE", active: true },
+    { id: "723", name: "HERNANDEZ FUENTES LUIS FERNANDO", pin: "0723", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "724", name: "CABRERA LAGUNA AXEL JOAQUIN", pin: "0724", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "736", name: "ALEXIS EDUARDO VEGA", pin: "0736", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS TEPEJI", active: true },
+    { id: "772", name: "CUANDON SALAS JONATHAN", pin: "0772", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS TEPEJI", active: true },
+    { id: "780", name: "GONZALEZ RODRIGUEZ JOSHUA JAIR", pin: "0780", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "782", name: "FLORENTINO CRUZ ALEXIS", pin: "0782", pinCustomized: false, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true },
+    { id: "999", name: "PRUEBA", pin: "1000", pinCustomized: true, category: "TALACHERO", workshop: "LLANTAS FARADAY", active: true }
+  ],
+  weeks: [
+    {
+      id: "SEM-46-2026",
+      title: "Semana 46: Del 09 al 15 Nov 2026",
+      startDate: "2026-11-09",
+      endDate: "2026-11-15",
+      monthKey: "2026-11",
+      authorizedBy: null,
+      authorizedAt: null
+    },
+    {
+      id: "SEM-47-2026",
+      title: "Semana 47: Del 16 al 22 Nov 2026",
+      startDate: "2026-11-16",
+      endDate: "2026-11-22",
+      monthKey: "2026-11",
+      authorizedBy: null,
+      authorizedAt: null
+    }
+  ],
+  activeWeekId: "SEM-46-2026",
+  services: [],
+  attendance: {},
+  incidents: []
+};
+
+let appState = {
+  config: Object.assign({}, DEFAULT_STATE.config),
+  staffPins: {},
+  technicians: [],
+  weeks: [],
+  activeWeekId: null,
+  services: [],
+  attendance: {},
+  incidents: []
+};
+let metaLoaded = false;
+let currentSession = null;
+let currentTab = "viewCapture";
+let capturedPhotoBase64 = null;
+let selectedVmrsCodes = new Set();
+
+/* ---------- Utilidades de guardado ---------- */
+function whoAmI() {
+  return currentSession ? currentSession.userId : "SYSTEM";
+}
+
+function plainCopy(obj) {
+  return JSON.parse(JSON.stringify(obj === undefined ? null : obj));
+}
+
+function showCloudBanner(msg) {
+  const b = document.getElementById("cloudStatusBanner");
+  if (!b) return;
+  b.style.background = "#7f1d1d";
+  b.textContent = msg;
+  b.classList.remove("hidden");
+}
+
+function handleWriteError(err) {
+  console.error("Error con Firebase:", err);
+  if (err && err.code === "permission-denied") {
+    showCloudBanner("⛔ Firebase no está dando permiso de leer/guardar en la base nueva (colecciones tl_...). Hay que revisar las Reglas de Firestore.");
+    showToast("⛔ Firebase no dio permiso de guardar. Avisa al administrador.", "error");
+  } else {
+    showToast("⚠️ No se pudo guardar en la nube: " + (err && err.message ? err.message : err), "error");
+  }
+}
+
+let lastPendingWrites = false;
+function refreshSyncBadge(pending) {
+  if (pending !== undefined) lastPendingWrites = pending;
+  let txt = "☁️ Guardado en la nube";
+  let cls = "badge badge-ok";
+  if (!navigator.onLine) {
+    txt = "📴 Sin señal • se sube al volver";
+    cls = "badge badge-warn";
+  } else if (lastPendingWrites) {
+    txt = "⏳ Subiendo cambios…";
+    cls = "badge badge-warn";
+  }
+  document.querySelectorAll(".sync-badge").forEach(el => {
+    el.textContent = txt;
+    el.className = cls + " sync-badge";
+  });
+}
+
+/* Cambios a técnicos, PINs, semanas y parámetros: se leen frescos de la nube
+   y se escriben en una transacción, así dos personas no se pisan. */
+async function updateMeta(mutator, okMsg) {
+  try {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(META_REF);
+      const m = snap.exists ? plainCopy(snap.data()) : {};
+      m.config = m.config || Object.assign({}, DEFAULT_STATE.config);
+      m.staffPins = m.staffPins || plainCopy(DEFAULT_STATE.staffPins);
+      m.technicians = Array.isArray(m.technicians) ? m.technicians : [];
+      m.weeks = Array.isArray(m.weeks) ? m.weeks : [];
+      delete m.updatedAt;
+      delete m.seed;
+      if (mutator(m) === false) throw new Error("__ABORT__");
+      const clean = plainCopy(m);
+      clean.updatedAt = serverTimestamp();
+      clean.updatedBy = whoAmI();
+      tx.set(META_REF, clean);
+    });
+    if (okMsg) showToast(okMsg, "success");
+    return true;
+  } catch (err) {
+    if (err && err.message === "__ABORT__") return false;
+    if (err && err.code === "permission-denied") {
+      handleWriteError(err);
+    } else {
+      console.error(err);
+      showToast("❌ No se guardó (se necesita internet para este cambio). No se perdió nada: inténtalo de nuevo.", "error");
+    }
+    return false;
+  }
+}
+
+/* ---------- Fotos (se cargan solo cuando se ven) ---------- */
+const photoCache = new Map();
+const photoInflight = new Map();
+const PHOTO_PLACEHOLDER = "data:image/svg+xml;utf8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="54" height="42"><rect width="54" height="42" fill="#1e293b"/><text x="27" y="27" font-size="15" text-anchor="middle" fill="#94a3b8">📷</text></svg>'
+);
+
+function getPhotoData(photoId) {
+  if (!photoId) return Promise.resolve(null);
+  if (photoCache.has(photoId)) return Promise.resolve(photoCache.get(photoId));
+  if (photoInflight.has(photoId)) return photoInflight.get(photoId);
+  const p = PHOTO_COL.doc(photoId).get().then(d => {
+    const v = d.exists ? d.data().data : null;
+    if (v) photoCache.set(photoId, v);
+    photoInflight.delete(photoId);
+    return v;
+  }).catch(err => {
+    photoInflight.delete(photoId);
+    console.warn("No se pudo cargar foto", photoId, err);
+    return null;
+  });
+  photoInflight.set(photoId, p);
+  return p;
+}
+
+function photoImgAttrs(srv) {
+  if (srv.photoData) return `src="${srv.photoData}"`;
+  if (srv.photoId && photoCache.has(srv.photoId)) return `src="${photoCache.get(srv.photoId)}"`;
+  return `src="${PHOTO_PLACEHOLDER}" ${srv.photoId ? `data-photo-id="${srv.photoId}"` : ""}`;
+}
+
+function hydratePhotos(root) {
+  (root || document).querySelectorAll("img[data-photo-id]").forEach(img => {
+    const id = img.dataset.photoId;
+    img.removeAttribute("data-photo-id");
+    getPhotoData(id).then(v => { if (v) img.src = v; });
+  });
+}
+
+/* ---------- Semana activa (cada celular elige la suya sin afectar a otros) ---------- */
+function pickDefaultWeekId(weeks) {
+  if (!weeks.length) return null;
+  let saved = null;
+  try { saved = localStorage.getItem(ACTIVE_WEEK_KEY); } catch (e) {}
+  if (saved && weeks.some(w => w.id === saved)) return saved;
+  const today = getNowStrings().dateISO;
+  const sorted = weeks.slice().sort((a, b) => String(a.startDate || "").localeCompare(String(b.startDate || "")));
+  const current = sorted.filter(w => (w.startDate || "") <= today).pop();
+  return (current || sorted[sorted.length - 1]).id;
+}
+
+function setActiveWeek(weekId) {
+  appState.activeWeekId = weekId;
+  try { localStorage.setItem(ACTIVE_WEEK_KEY, weekId); } catch (e) {}
+  subscribeWeekData();
+}
+
+/* Solo se descargan las órdenes y checadas del mes de la semana elegida */
+let unsubSrv = null;
+let unsubAtt = null;
+let subKey = "";
+function subscribeWeekData() {
+  const wk = appState.weeks.find(w => w.id === appState.activeWeekId);
+  if (!wk) { renderAllViews(); return; }
+  let ids = appState.weeks.filter(w => w.monthKey === wk.monthKey).map(w => w.id);
+  ids = [wk.id].concat(ids.filter(i => i !== wk.id)).slice(0, 10);
+  const key = ids.slice().sort().join("|");
+  if (key === subKey) { renderAllViews(); return; }
+  subKey = key;
+  if (unsubSrv) unsubSrv();
+  if (unsubAtt) unsubAtt();
+
+  unsubSrv = SRV_COL.where("weekId", "in", ids).onSnapshot({ includeMetadataChanges: true }, qs => {
+    refreshSyncBadge(qs.metadata.hasPendingWrites);
+    if (qs.docChanges().length === 0 && appState.services.length > 0) return;
+    appState.services = qs.docs
+      .map(d => Object.assign({}, d.data(), { id: d.id }))
+      .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+    renderAllViews();
+  }, handleWriteError);
+
+  unsubAtt = ATT_COL.where("weekId", "in", ids).onSnapshot(qs => {
+    const att = {};
+    qs.forEach(d => { att[d.id] = d.data().days || {}; });
+    appState.attendance = att;
+    renderAllViews();
+  }, handleWriteError);
+}
+
+function applyMeta(m) {
+  appState.config = Object.assign({}, DEFAULT_STATE.config, m.config || {});
+  appState.staffPins = m.staffPins || {};
+  appState.technicians = Array.isArray(m.technicians) ? m.technicians : [];
+  appState.weeks = Array.isArray(m.weeks) ? m.weeks : [];
+  metaLoaded = true;
+  if (!appState.weeks.some(w => w.id === appState.activeWeekId)) {
+    appState.activeWeekId = pickDefaultWeekId(appState.weeks);
+  }
+  refreshLoginTechSelect();
+  if (currentSession) populateWeekSelector();
+  subscribeWeekData();
+}
+
+/* ---------- Arranque y migración automática desde la versión anterior ---------- */
+async function bootstrapCloud() {
+  let needsOrdersMigration = false;
+  try {
+    const snap = await META_REF.get();
+    if (!snap.exists) {
+      showInfoBanner("🔄 Pasando tus datos a la base nueva… no cierres esta página.");
+      await migrateLegacyMeta();
+      needsOrdersMigration = true;
+    }
+  } catch (err) {
+    if (err && err.code === "permission-denied") handleWriteError(err);
+    else console.warn("Sin conexión al iniciar; se usan los datos guardados en este equipo.", err);
+  }
+
+  META_REF.onSnapshot(s => { if (s.exists) applyMeta(s.data()); }, handleWriteError);
+  INC_COL.onSnapshot(qs => {
+    appState.incidents = qs.docs
+      .map(d => Object.assign({}, d.data(), { id: d.id }))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    renderAllViews();
+  }, handleWriteError);
+
+  if (needsOrdersMigration) {
+    try {
+      const r = await migrateLegacyOrders(msg => showInfoBanner("🔄 " + msg + " No cierres esta página."));
+      hideInfoBanner();
+      showToast(`✅ Datos pasados a la base nueva: ${r.services} órdenes.`, "success");
+    } catch (err) {
+      hideInfoBanner();
+      handleWriteError(err);
+    }
+  }
+}
+
+function showInfoBanner(msg) {
+  const b = document.getElementById("cloudStatusBanner");
+  if (!b) return;
+  b.style.background = "#1e3a8a";
+  b.textContent = msg;
+  b.classList.remove("hidden");
+}
+function hideInfoBanner() {
+  const b = document.getElementById("cloudStatusBanner");
+  if (b && b.style.background === "rgb(30, 58, 138)") b.classList.add("hidden");
+}
+
+/* ---------- Lectura de la versión anterior (NUNCA se borra ni se modifica) ---------- */
+const LEGACY_ORDER_COLLECTIONS = ["ordenes", "taller_llantas_ordenes"];
+const DAY_KEYS = ["LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM"];
+
+function normalizeLegacyWeek(d, docId) {
+  const id = d.id || docId;
+  if (!id || !d.startDate) return null;
+  return {
+    id: String(id),
+    title: d.title || d.nombre || String(id),
+    startDate: d.startDate,
+    endDate: d.endDate || addDaysToIso(d.startDate, 6),
+    monthKey: d.monthKey || String(d.startDate).slice(0, 7),
+    authorizedBy: d.authorizedBy || null,
+    authorizedAt: d.authorizedAt || null
+  };
+}
+
+function weekIdForDate(dateIso, weeks) {
+  const w = (weeks || []).find(x => x.startDate <= dateIso && dateIso <= (x.endDate || addDaysToIso(x.startDate, 6)));
+  return w ? w.id : null;
+}
+
+async function safeGetCollection(name) {
+  try {
+    return (await db.collection(name).get()).docs;
+  } catch (e) {
+    console.warn(`No se pudo leer la colección ${name}:`, e && e.code);
+    return [];
+  }
+}
+
+/* Técnicos, PINs, parámetros, semanas, checadas e incidencias */
+async function migrateLegacyMeta() {
+  let legacy = null;
+  try {
+    const ls = await LEGACY_DOC_REF.get();
+    if (ls.exists) {
+      const d = ls.data();
+      if (typeof d.payload === "string") legacy = JSON.parse(d.payload);
+      else if (d.technicians) legacy = d;
+    }
+  } catch (e) {
+    console.warn("No se pudo leer taller_llantas_estado:", e);
+  }
+  if (!legacy) {
+    try {
+      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw) legacy = JSON.parse(raw);
+    } catch (e) {}
+  }
+
+  const weeks = (await safeGetCollection("semanas")).map(doc => normalizeLegacyWeek(doc.data(), doc.id)).filter(Boolean);
+
+  const attendance = {};
+  (await safeGetCollection("checadas")).forEach(doc => {
+    const d = doc.data();
+    const days = d.days || {};
+    DAY_KEYS.forEach(k => { if (d[k] && !days[k]) days[k] = d[k]; });
+    const key = (d.weekId && d.techId) ? `${d.weekId}_${d.techId}` : doc.id;
+    if (Object.keys(days).length && key.includes("_")) attendance[key] = days;
+  });
+
+  const incidents = (await safeGetCollection("incidencias"))
+    .map(doc => Object.assign({}, doc.data(), { id: doc.data().id || doc.id }))
+    .filter(i => i.techId);
+
+  const base = legacy ? Object.assign({}, legacy) : {
+    config: DEFAULT_STATE.config,
+    staffPins: DEFAULT_STATE.staffPins,
+    technicians: DEFAULT_STATE.technicians,
+    weeks: DEFAULT_STATE.weeks
+  };
+  base.weeks = (base.weeks || []).concat(weeks);
+  base.attendance = Object.assign({}, attendance, base.attendance || {});
+  base.incidents = (base.incidents || []).concat(incidents);
+  migrationWeeksCache = base.weeks;
+  return importLegacyState(base, null, legacy ? {} : { asSeed: true });
+}
+
+let migrationWeeksCache = [];
+
+/* Órdenes con foto: se leen de 20 en 20 para no saturar el teléfono */
+async function migrateLegacyOrders(onProgress) {
+  const total = { services: 0, skipped: 0 };
+  const weeks = migrationWeeksCache.length ? migrationWeeksCache : appState.weeks;
+  for (const colName of LEGACY_ORDER_COLLECTIONS) {
+    let last = null;
+    let read = 0;
+    for (;;) {
+      let q = db.collection(colName).orderBy(firebase.firestore.FieldPath.documentId()).limit(20);
+      if (last) q = q.startAfter(last);
+      let qs;
+      try {
+        qs = await q.get();
+      } catch (e) {
+        console.warn(`No se pudo leer ${colName}:`, e && e.code);
+        break;
+      }
+      if (qs.empty) break;
+      const services = qs.docs
+        .map(doc => Object.assign({}, doc.data(), { id: String(doc.data().id || doc.id) }))
+        .filter(s => s.techId && (s.netMins !== undefined || s.rawMins !== undefined));
+      services.forEach(s => {
+        if (!s.weekId && s.date) s.weekId = weekIdForDate(s.date, weeks);
+      });
+      if (services.length) {
+        const r = await importLegacyState({ services }, null, { servicesOnly: true });
+        total.services += r.services;
+        total.skipped += r.skipped;
+      }
+      read += qs.size;
+      last = qs.docs[qs.docs.length - 1];
+      if (onProgress) onProgress(`Copiando órdenes de "${colName}": ${read} revisadas…`);
+      if (qs.size < 20) break;
+    }
+  }
+  return total;
+}
+
+/* Botón del panel de Yair: vuelve a traer lo que falte de la versión anterior */
+async function resyncFromLegacy() {
+  const prog = document.getElementById("backupProgress");
+  try {
+    if (prog) prog.textContent = "Revisando técnicos, semanas y checadas…";
+    const m = await migrateLegacyMeta();
+    const r = await migrateLegacyOrders(msg => { if (prog) prog.textContent = msg; });
+    if (prog) prog.textContent = "";
+    showToast(`✅ Listo: ${m.techs} técnicos, ${m.weeks} semanas y ${r.services} órdenes nuevas traídas (${r.skipped} ya estaban).`, "success");
+  } catch (err) {
+    if (prog) prog.textContent = "";
+    handleWriteError(err);
+  }
+}
+
+function cleanServiceForCloud(s) {
+  const out = {};
+  Object.keys(s).forEach(k => {
+    if (s[k] !== undefined && k !== "photoData") out[k] = s[k];
+  });
+  const ts = out.updatedAt;
+  if (ts && typeof ts === "object" && typeof ts.seconds === "number" && typeof ts.toMillis !== "function") {
+    out.updatedAt = new firebase.firestore.Timestamp(ts.seconds, ts.nanoseconds || 0);
+  }
+  out.id = String(s.id);
+  return out;
+}
+
+/* Importa un respaldo (o la base anterior). SOLO AGREGA lo que falta:
+   nunca borra ni cambia lo que ya existe en la nube. */
+async function importLegacyState(obj, onProgress, opts) {
+  opts = opts || {};
+  const result = { techs: 0, weeks: 0, services: 0, skipped: 0, att: 0, inc: 0 };
+
+  if (!opts.servicesOnly) await db.runTransaction(async tx => {
+    const snap = await tx.get(META_REF);
+    let m = snap.exists ? plainCopy(snap.data()) : {};
+    delete m.updatedAt;
+    const isSeedOnly = !!m.seed;
+    if (isSeedOnly && !opts.asSeed) m = { weeks: m.weeks || [] };
+    delete m.seed;
+    if (opts.asSeed && !snap.exists) m.seed = true;
+    m.config = m.config || Object.assign({}, DEFAULT_STATE.config, obj.config || {});
+    m.staffPins = m.staffPins || plainCopy(obj.staffPins || DEFAULT_STATE.staffPins);
+    m.technicians = Array.isArray(m.technicians) ? m.technicians : [];
+    m.weeks = Array.isArray(m.weeks) ? m.weeks : [];
+    result.techs = 0;
+    result.weeks = 0;
+    (obj.technicians || []).forEach(t => {
+      if (!t || !t.id) return;
+      const cur = m.technicians.find(x => x.id === t.id);
+      if (!cur) { m.technicians.push(plainCopy(t)); result.techs++; }
+      else if (!cur.pinCustomized && t.pinCustomized && t.pin) { cur.pin = t.pin; cur.pinCustomized = true; }
+    });
+    (obj.weeks || []).forEach(w => {
+      if (w && w.id && !m.weeks.some(x => x.id === w.id)) { m.weeks.push(plainCopy(w)); result.weeks++; }
+    });
+    const clean = plainCopy(m);
+    clean.updatedAt = serverTimestamp();
+    clean.updatedBy = whoAmI();
+    tx.set(META_REF, clean);
+  });
+
+  const services = (obj.services || []).filter(s => s && s.id && !String(s.id).startsWith("SRV-INIT-"));
+  const photoIdByData = new Map();
+  const CHUNK = 8;
+  for (let i = 0; i < services.length; i += CHUNK) {
+    const chunk = services.slice(i, i + CHUNK);
+    const exists = await Promise.all(chunk.map(s => SRV_COL.doc(String(s.id)).get().then(d => d.exists)));
+    const batch = db.batch();
+    let ops = 0;
+    chunk.forEach((s, idx) => {
+      if (exists[idx]) { result.skipped++; return; }
+      const doc = cleanServiceForCloud(s);
+      if (!doc.weekId) doc.weekId = obj.activeWeekId || null;
+      const pd = s.photoData;
+      if (typeof pd === "string" && pd.startsWith("data:image")) {
+        let pid = photoIdByData.get(pd);
+        if (!pid) {
+          pid = "PH-" + doc.id;
+          photoIdByData.set(pd, pid);
+          batch.set(PHOTO_COL.doc(pid), { data: pd, createdAt: serverTimestamp() });
+          ops++;
+        }
+        doc.photoId = pid;
+      }
+      batch.set(SRV_COL.doc(doc.id), doc);
+      ops++;
+      result.services++;
+    });
+    if (ops) await batch.commit();
+    if (onProgress) onProgress(Math.min(services.length, i + CHUNK), services.length);
+  }
+
+  for (const [key, days] of Object.entries(obj.attendance || {})) {
+    const cut = key.lastIndexOf("_");
+    if (cut < 1) continue;
+    const ref = ATT_COL.doc(key);
+    const d = await ref.get();
+    const cur = d.exists ? (d.data().days || {}) : {};
+    const add = {};
+    Object.entries(days || {}).forEach(([day, v]) => { if (!cur[day] && v) add[day] = plainCopy(v); });
+    if (Object.keys(add).length) {
+      await ref.set({ weekId: key.slice(0, cut), techId: key.slice(cut + 1), days: add }, { merge: true });
+      result.att++;
+    }
+  }
+
+  for (const inc of (obj.incidents || [])) {
+    if (!inc || !inc.id) continue;
+    const ref = INC_COL.doc(String(inc.id));
+    const d = await ref.get();
+    if (!d.exists) { await ref.set(plainCopy(inc)); result.inc++; }
+  }
+
+  return result;
+}
+
+/* Descarga un respaldo completo (mismo formato que se puede volver a importar) */
+async function exportBackup() {
+  const prog = document.getElementById("backupProgress");
+  try {
+    if (prog) prog.textContent = "Armando respaldo…";
+    const metaSnap = await META_REF.get();
+    const m = metaSnap.exists ? metaSnap.data() : {};
+    const [srvQs, attQs, incQs] = await Promise.all([SRV_COL.get(), ATT_COL.get(), INC_COL.get()]);
+    const services = srvQs.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
+    for (let i = 0; i < services.length; i += 10) {
+      const chunk = services.slice(i, i + 10);
+      await Promise.all(chunk.map(async s => {
+        if (s.photoId && !s.photoData) s.photoData = await getPhotoData(s.photoId);
+      }));
+      if (prog) prog.textContent = `Descargando fotos ${Math.min(services.length, i + 10)}/${services.length}…`;
+    }
+    const attendance = {};
+    attQs.forEach(d => { attendance[d.id] = d.data().days || {}; });
+    const incidents = incQs.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
+    const out = {
+      formato: "taller-llantas-v5",
+      exportedAt: new Date().toISOString(),
+      config: m.config, staffPins: m.staffPins, technicians: m.technicians, weeks: m.weeks,
+      activeWeekId: appState.activeWeekId,
+      services, attendance, incidents
+    };
+    const json = JSON.stringify(out, (k, v) => (v && typeof v.toMillis === "function") ? { seconds: v.seconds, nanoseconds: v.nanoseconds } : v);
+    const blob = new Blob([json], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `respaldo-taller-${getNowStrings().dateISO}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    if (prog) prog.textContent = "";
+    showToast(`✅ Respaldo descargado (${services.length} órdenes).`, "success");
+  } catch (err) {
+    if (prog) prog.textContent = "";
+    handleWriteError(err);
+  }
+}
+
+/* ==========================================================================
+   3. RELOJ EN VIVO, TOASTS Y MODALES
+   ========================================================================== */
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+function getNowStrings() {
+  const d = new Date();
+  const timeStr = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  const dateISO = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const dateDisplay = `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+  return { timeStr, dateISO, dateDisplay };
+}
+
+function startLiveClocks() {
+  const tick = () => {
+    const { timeStr, dateDisplay } = getNowStrings();
+    const lc = document.getElementById("loginLiveClock");
+    const ld = document.getElementById("loginLiveDate");
+    const hc = document.getElementById("headerLiveClock");
+    const hd = document.getElementById("headerLiveDate");
+    const capDisp = document.getElementById("capLiveTimeDisplay");
+    const manualToggle = document.getElementById("capManualTimeToggle");
+
+    if (lc) lc.textContent = timeStr;
+    if (ld) ld.textContent = dateDisplay;
+    if (hc) hc.textContent = timeStr;
+    if (hd) hd.textContent = dateDisplay;
+    if (capDisp && (!manualToggle || !manualToggle.checked)) {
+      capDisp.textContent = timeStr;
+    }
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+function showToast(msg, type = "info") {
+  const container = document.getElementById("toastContainer");
+  const el = document.createElement("div");
+  el.className = "toast";
+  if (type === "error") el.style.borderLeftColor = "#ef4444";
+  if (type === "success") el.style.borderLeftColor = "#10b981";
+  if (type === "warning") el.style.borderLeftColor = "#f59e0b";
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+function openModal(htmlContent) {
+  const backdrop = document.getElementById("appModal");
+  const box = document.getElementById("appModalContent");
+  box.innerHTML = htmlContent;
+  backdrop.classList.remove("hidden");
+}
+
+function closeModal() {
+  document.getElementById("appModal").classList.add("hidden");
+}
+
+/* ==========================================================================
+   4. CÁLCULOS DE PRODUCTIVIDAD Y BONOS
+   ========================================================================== */
+function normalizeUnitCode(str) {
+  return String(str || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function calculateTechBonusTier(pct, tardyCount) {
+  if (tardyCount >= 3) {
+    return { amount: 0, label: "CANCELADO (3 RETARDOS)", cssClass: "bono-rojo", colorHex: "#ff0000" };
+  }
+  if (pct >= 108) return { amount: 2557.75, label: "AZUL (≥108%)", cssClass: "bono-azul", colorHex: "#0070c0" };
+  if (pct >= 96)  return { amount: 2344.00, label: "VERDE (≥96%)", cssClass: "bono-verde", colorHex: "#00b050" };
+  if (pct >= 83)  return { amount: 2060.41, label: "AMARILLO (≥83%)", cssClass: "bono-amarillo", colorHex: "#ffc000" };
+  if (pct >= 71)  return { amount: 1611.86, label: "NARANJA (≥71%)", cssClass: "bono-naranja", colorHex: "#ed7d31" };
+  return { amount: 0, label: "ROJO (<71%)", cssClass: "bono-rojo", colorHex: "#ff0000" };
+}
+
+function computeWeekMetrics(weekId) {
+  const baseHours = appState.config.weeklyBaseHours || 48;
+  const weekServices = appState.services.filter(s => s.weekId === weekId);
+  const weekIncidents = appState.incidents.filter(i => i.weekId === weekId);
+
+  const activeTechs = appState.technicians.filter(t => t.active);
+  const techStats = activeTechs.map(tech => {
+    const myServices = weekServices.filter(s => s.techId === tech.id);
+    const grossMins = myServices.reduce((acc, s) => acc + (Number(s.netMins) || 0), 0);
+
+    const myIncidents = weekIncidents.filter(i => i.techId === tech.id);
+    const penaltyHours = myIncidents.length * 30;
+    const penaltyMins = penaltyHours * 60;
+
+    const netMins = Math.max(0, grossMins - penaltyMins);
+    const netHours = netMins / 60;
+    const pct = (netHours / baseHours) * 100;
+
+    const attRecord = appState.attendance[`${weekId}_${tech.id}`] || {};
+    let tardyCount = 0;
+    Object.values(attRecord).forEach(dayObj => {
+      if (dayObj && dayObj.tardy) tardyCount++;
+    });
+
+    const bonusInfo = calculateTechBonusTier(pct, tardyCount);
+    const presence = presenceForRecord(attRecord);
+
+    return {
+      tech,
+      presenceMins: presence.mins,
+      missingExit: presence.missingExit,
+      servicesCount: myServices.length,
+      grossMins,
+      grossHours: grossMins / 60,
+      incidents: myIncidents,
+      penaltyHours,
+      netMins,
+      netHours,
+      pct,
+      tardyCount,
+      bonusInfo
+    };
+  });
+
+  const totalBaseHours = activeTechs.length * baseHours;
+  const totalProducedHours = techStats.reduce((acc, st) => acc + st.netHours, 0);
+  const totalPresenceHours = techStats.reduce((acc, st) => acc + st.presenceMins / 60, 0);
+  const globalPct = totalBaseHours > 0 ? (totalProducedHours / totalBaseHours) * 100 : 0;
+
+  let coordBonus = 0;
+  let coordLevel = "ROJO (<85%)";
+  let coordCss = "bono-rojo";
+  if (globalPct >= 100) {
+    coordBonus = 2557.75;
+    coordLevel = "VERDE (≥100%)";
+    coordCss = "bono-verde";
+  } else if (globalPct >= 85) {
+    coordBonus = 2060.00;
+    coordLevel = "AMARILLO (≥85%)";
+    coordCss = "bono-amarillo";
+  }
+
+  return {
+    techStats,
+    totalBaseHours,
+    totalProducedHours,
+    totalPresenceHours,
+    globalPct,
+    coordBonus,
+    coordLevel,
+    coordCss
+  };
+}
+
+/* ==========================================================================
+   5. INICIO DE SESIÓN Y PIN SECRETO DE 4 DÍGITOS
+   ========================================================================== */
+function initLoginUI() {
+  const roleSelect = document.getElementById("loginRoleSelect");
+  const techWrap = document.getElementById("loginTechPickerWrap");
+  const techSelect = document.getElementById("loginTechSelect");
+  const hint = document.getElementById("loginHintText");
+
+  refreshLoginTechSelect();
+
+  const updateHint = () => {
+    const r = roleSelect.value;
+    if (r === "TALACHERO") {
+      techWrap.classList.remove("hidden");
+      const selId = techSelect.value;
+      if (selId === "999") {
+        hint.textContent = "Usuario de prueba activo • PIN configurado: 1000.";
+      } else {
+        hint.textContent = `Ingresa tu PIN secreto de 4 dígitos (PIN inicial temporal: 0${selId}).`;
+      }
+    } else {
+      techWrap.classList.add("hidden");
+      if (r === "SUPERADMIN") hint.textContent = "548 - MANUEL YAIR RENDON JIMENEZ";
+      else if (r === "COORDINATOR") hint.textContent = "Coordinador de Taller #462 Alan Michel Orduña Araujo";
+      else hint.textContent = "Acceso ejecutivo de solo lectura a la Tabla Oficial de Nómina";
+    }
+  };
+
+  window.__updateLoginHint = updateHint;
+  roleSelect.addEventListener("change", updateHint);
+  techSelect.addEventListener("change", updateHint);
+  updateHint();
+
+  document.getElementById("loginForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const role = roleSelect.value;
+    const pin = document.getElementById("loginPinInput").value.trim();
+
+    if (!/^\d{4}$/.test(pin)) {
+      return showToast("⚠️ El PIN debe contener exactamente 4 dígitos numéricos.", "error");
+    }
+    if (!metaLoaded) {
+      return showToast("⏳ Cargando datos de la nube, espera unos segundos e intenta de nuevo.", "warning");
+    }
+
+    if (role === "TALACHERO") {
+      const techId = techSelect.value;
+      const tech = appState.technicians.find(t => t.id === techId && t.active);
+      if (!tech) return showToast("Técnico no disponible.", "error");
+      if (tech.pin !== pin) return showToast("❌ PIN incorrecto para este empleado.", "error");
+
+      currentSession = { role: "TALACHERO", userId: tech.id, userName: tech.name, techId: tech.id };
+      document.getElementById("loginPinInput").value = "";
+      enterMainApp();
+
+      if (!tech.pinCustomized) {
+        promptFirstTimePinChange(tech);
+      }
+    } else {
+      const staff = appState.staffPins[role];
+      if (!staff || staff.pin !== pin) {
+        return showToast("❌ PIN incorrecto para el perfil seleccionado.", "error");
+      }
+      currentSession = { role, userId: staff.id, userName: staff.name, techId: null };
+      document.getElementById("loginPinInput").value = "";
+      enterMainApp();
+    }
+  });
+}
+
+function refreshLoginTechSelect() {
+  const techSelect = document.getElementById("loginTechSelect");
+  if (!techSelect) return;
+  const prev = techSelect.value;
+  techSelect.innerHTML = "";
+  appState.technicians.filter(t => t.active).forEach(t => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `${t.id} - ${t.name} (${t.workshop})`;
+    if (t.id === prev) opt.selected = true;
+    techSelect.appendChild(opt);
+  });
+  if (typeof window.__updateLoginHint === "function") window.__updateLoginHint();
+}
+
+function promptFirstTimePinChange(tech) {
+  openModal(`
+    <h3 class="text-lg font-bold mb-1">🔐 Crea tu PIN Secreto Personal (4 Dígitos)</h3>
+    <p class="text-xs text-muted mb-3">Hola <strong>${tech.name}</strong>. Por privacidad, sustituye tu PIN temporal (<code>${tech.pin}</code>) por un PIN secreto de 4 números que solo tú conozcas.</p>
+    <form id="firstPinForm" class="flex flex-col gap-3">
+      <div>
+        <label>Nuevo PIN Secreto (4 dígitos numéricos)</label>
+        <input type="password" id="newSecretPin1" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" required />
+      </div>
+      <div>
+        <label>Confirma tu Nuevo PIN Secreto</label>
+        <input type="password" id="newSecretPin2" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" required />
+      </div>
+      <button type="submit" class="btn-success w-full">Guardar mi PIN Secreto</button>
+    </form>
+  `);
+
+  document.getElementById("firstPinForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p1 = document.getElementById("newSecretPin1").value.trim();
+    const p2 = document.getElementById("newSecretPin2").value.trim();
+    if (!/^\d{4}$/.test(p1)) return showToast("El PIN debe tener exactamente 4 dígitos numéricos.", "error");
+    if (p1 !== p2) return showToast("Los PINs no coinciden.", "error");
+
+    updateMeta(m => {
+      const t = m.technicians.find(x => x.id === tech.id);
+      if (!t) return false;
+      t.pin = p1;
+      t.pinCustomized = true;
+    }, "✅ Tu PIN secreto de 4 dígitos ha sido guardado en la nube.").then(ok => { if (ok) closeModal(); });
+  });
+}
+
+function openChangeOwnPinModal() {
+  openModal(`
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="text-lg font-bold">🔑 Cambiar mi PIN de Acceso (4 Dígitos)</h3>
+      <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <form id="ownPinForm" class="flex flex-col gap-3">
+      <div>
+        <label>Nuevo PIN de 4 dígitos</label>
+        <input type="password" id="ownNewPin1" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" required />
+      </div>
+      <div>
+        <label>Confirmar Nuevo PIN</label>
+        <input type="password" id="ownNewPin2" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" required />
+      </div>
+      <button type="submit" class="btn-primary w-full">Actualizar PIN</button>
+    </form>
+  `);
+
+  document.getElementById("ownPinForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p1 = document.getElementById("ownNewPin1").value.trim();
+    const p2 = document.getElementById("ownNewPin2").value.trim();
+    if (!/^\d{4}$/.test(p1) || p1 !== p2) {
+      return showToast("Verifica que ambos PINs sean iguales y de 4 dígitos.", "error");
+    }
+    const role = currentSession.role;
+    const myTechId = currentSession.techId;
+    updateMeta(m => {
+      if (role === "TALACHERO") {
+        const t = m.technicians.find(x => x.id === myTechId);
+        if (!t) return false;
+        t.pin = p1;
+        t.pinCustomized = true;
+      } else {
+        if (!m.staffPins[role]) return false;
+        m.staffPins[role].pin = p1;
+      }
+    }, "✅ PIN actualizado con éxito en todos los dispositivos.").then(ok => { if (ok) closeModal(); });
+  });
+}
+
+/* ==========================================================================
+   6. ENTRADA A LA APLICACIÓN Y CONTROL DE PERMISOS POR JERARQUÍA
+   ========================================================================== */
+function enterMainApp() {
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("mainApp").classList.remove("hidden");
+
+  const badge = document.getElementById("headerRoleBadge");
+  const info = document.getElementById("headerUserInfo");
+
+  if (currentSession.role === "SUPERADMIN") {
+    badge.className = "badge badge-superadmin";
+    badge.textContent = "548 - MANUEL YAIR RENDON JIMENEZ";
+    info.textContent = `548 - ${currentSession.userName} • Autorización de Nómina y Control General (En Vivo)`;
+  } else if (currentSession.role === "COORDINATOR") {
+    badge.className = "badge badge-coord";
+    badge.textContent = "COORDINADOR DE TALLER";
+    info.textContent = `#462 ${currentSession.userName} • Seguimiento Operativo y Bono Coordinación`;
+  } else if (currentSession.role === "NOMINA_GIO" || currentSession.role === "NOMINA_JULIO") {
+    badge.className = "badge badge-nomina";
+    badge.textContent = "NÓMINA • SOLO LECTURA";
+    info.textContent = `${currentSession.userName} • Tabla Oficial Autorizada por 548 - Manuel Yair`;
+  } else {
+    badge.className = "badge badge-tech";
+    badge.textContent = "TALACHERO • PRIVADO";
+    info.textContent = `#${currentSession.userId} ${currentSession.userName} • Sesión Confidencial`;
+  }
+
+  populateWeekSelector();
+  buildTabsForRole();
+  renderAllViews();
+}
+
+function populateWeekSelector() {
+  const sel = document.getElementById("globalWeekSelect");
+  sel.innerHTML = "";
+  appState.weeks.forEach(w => {
+    const opt = document.createElement("option");
+    opt.value = w.id;
+    opt.textContent = w.authorizedBy ? `✅ ${w.title}` : `⏳ ${w.title}`;
+    if (w.id === appState.activeWeekId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function buildTabsForRole() {
+  const bar = document.getElementById("mainTabsBar");
+  bar.innerHTML = "";
+  const r = currentSession.role;
+
+  let tabs = [];
+  if (r === "SUPERADMIN") {
+    tabs = [
+      { id: "viewCapture", label: "📝 Captura e Inventario" },
+      { id: "viewDuplicates", label: "🔍 Duplicados y Equipo" },
+      { id: "viewAttendance", label: "⏰ Checadas L-D" },
+      { id: "viewIncidents", label: "⚠️ Incidencias (-30h) y KPI Mes" },
+      { id: "viewPayroll", label: "📑 Autorizar Nómina (Gio/Julio)" },
+      { id: "viewMonthlyChart", label: "📈 Gráfica Mensual" },
+      { id: "viewSuperAdmin", label: "⚙️ Panel 548 - Manuel Yair" }
+    ];
+    currentTab = "viewCapture";
+  } else if (r === "COORDINATOR") {
+    tabs = [
+      { id: "viewCapture", label: "📝 Captura y Bitácora Patio" },
+      { id: "viewDuplicates", label: "🔍 Duplicados y Equipo" },
+      { id: "viewAttendance", label: "⏰ Checadas L-D" },
+      { id: "viewIncidents", label: "📊 KPI Mensual Calidad (Lectura)" },
+      { id: "viewPayroll", label: "📑 Tabla Previa Productividad" }
+    ];
+    currentTab = "viewCapture";
+  } else if (r === "NOMINA_GIO" || r === "NOMINA_JULIO") {
+    tabs = [
+      { id: "viewPayroll", label: "📑 Tabla Oficial de Productividad y Bono" }
+    ];
+    currentTab = "viewPayroll";
+  } else {
+    tabs = [
+      { id: "viewMyDashboard", label: "📊 Mi Avance y Bono Privado" },
+      { id: "viewCapture", label: "📝 Registrar Orden + Foto" }
+    ];
+    currentTab = "viewMyDashboard";
+  }
+
+  tabs.forEach(t => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tab-btn" + (t.id === currentTab ? " active" : "");
+    btn.dataset.target = t.id;
+    btn.textContent = t.label;
+    btn.addEventListener("click", () => {
+      currentTab = t.id;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      showActiveTabSection();
+      if (t.id === "viewMonthlyChart") renderMonthlyChartView();
+    });
+    bar.appendChild(btn);
+  });
+
+  showActiveTabSection();
+}
+
+function showActiveTabSection() {
+  document.querySelectorAll(".view-section").forEach(sec => sec.classList.add("hidden"));
+  const activeEl = document.getElementById(currentTab);
+  if (activeEl) activeEl.classList.remove("hidden");
+}
+
+function renderAllViews() {
+  if (!currentSession) return;
+  const r = currentSession.role;
+
+  const coordBanner = document.getElementById("coordBonusBanner");
+  if (r === "SUPERADMIN" || r === "COORDINATOR") {
+    coordBanner.classList.remove("hidden");
+    renderCoordBanner();
+  } else {
+    coordBanner.classList.add("hidden");
+  }
+
+  if (r === "TALACHERO") {
+    renderMyPrivateDashboard();
+  }
+  if (r === "SUPERADMIN" || r === "COORDINATOR" || r === "TALACHERO") {
+    renderCaptureView();
+  }
+  if (r === "SUPERADMIN" || r === "COORDINATOR") {
+    renderDuplicatesView();
+    renderAttendanceView();
+    renderIncidentsAndKpiView();
+  }
+  if (r === "SUPERADMIN" || r === "COORDINATOR" || r === "NOMINA_GIO" || r === "NOMINA_JULIO") {
+    renderOfficialPayrollView();
+  }
+  if (r === "SUPERADMIN") {
+    renderSuperAdminView();
+    renderMonthlyChartView();
+  }
+  hydratePhotos(document);
+}
+
+/* ==========================================================================
+   7. MONITOR DE BONO DE COORDINACIÓN (ALAN #462 Y YAIR #548)
+   ========================================================================== */
+function renderCoordBanner() {
+  const metrics = computeWeekMetrics(appState.activeWeekId);
+  document.getElementById("coordGlobalBaseHrs").textContent = metrics.totalBaseHours.toFixed(0);
+  document.getElementById("coordGlobalProdHrs").textContent = metrics.totalProducedHours.toFixed(2);
+  document.getElementById("coordGlobalPct").textContent = metrics.globalPct.toFixed(2) + "%";
+  document.getElementById("coordBonusAmount").textContent = `Bono Coordinación: $${metrics.coordBonus.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN (${metrics.coordLevel})`;
+
+  const bar = document.getElementById("coordProgressBar");
+  bar.style.width = Math.min(100, metrics.globalPct) + "%";
+  bar.style.background = metrics.globalPct >= 100 ? "#10b981" : (metrics.globalPct >= 85 ? "#f59e0b" : "#ef4444");
+
+  const hrs85 = metrics.totalBaseHours * 0.85;
+  const hrs100 = metrics.totalBaseHours * 1.00;
+  const diff85 = Math.max(0, hrs85 - metrics.totalProducedHours);
+  const diff100 = Math.max(0, hrs100 - metrics.totalProducedHours);
+
+  document.getElementById("coordMissing85").textContent = diff85 === 0 ? "¡ALCANZADA! ✓" : `Faltan ${diff85.toFixed(2)} hrs`;
+  document.getElementById("coordMissing100").textContent = diff100 === 0 ? "¡ALCANZADA! ✓" : `Faltan ${diff100.toFixed(2)} hrs`;
+
+  const note = document.getElementById("coordBannerViewerNote");
+  note.textContent = currentSession.role === "SUPERADMIN"
+    ? "(Supervisión por 548 - Manuel Yair • Nube Activa)"
+    : "(Tu monitor de seguimiento en tiempo real)";
+}
+
+/* ==========================================================================
+   8. CAPTURA DE ÓRDENES (SELECCIÓN MÚLTIPLE VMRS + FOTO OBLIGATORIA)
+   ========================================================================== */
+const TIRE_QTY_CODES = ["77100-2", "77205-3", "77932-2", "77305-2", "77171-4"];
+const MAX_QTY_BY_CODE = {
+  "77171-4": 6,
+  "77100-2": 10,
+  "77205-3": 10,
+  "77932-2": 10,
+  "77305-2": 10
+};
+let tireQtyMap = { "77100-2": 1, "77205-3": 1, "77932-2": 1, "77305-2": 1, "77171-4": 1 };
+
+function getMaxQtyForCode(code) {
+  return MAX_QTY_BY_CODE[code] || 10;
+}
+
+function getTireQty(code) {
+  if (!TIRE_QTY_CODES.includes(code)) return 1;
+  const maxAllowed = getMaxQtyForCode(code);
+  const val = parseInt(tireQtyMap[code], 10);
+  if (isNaN(val) || val < 1) return 1;
+  if (val > maxAllowed) return maxAllowed;
+  return val;
+}
+function renderVmrsChecklist(filterText = "") {
+  const container = document.getElementById("capOpChecklist");
+  if (!container) return;
+  const q = filterText.trim().toLowerCase();
+  container.innerHTML = "";
+
+  const filtered = VMRS_OPERATIONS.filter(op =>
+    !q ||
+    op.code.toLowerCase().includes(q) ||
+    op.name.toLowerCase().includes(q) ||
+    (op.patioTag && op.patioTag.toLowerCase().includes(q))
+  );
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="text-xs text-muted p-2">No se encontraron actividades con ese filtro.</div>`;
+    return;
+  }
+
+  filtered.forEach(op => {
+    const isChecked = selectedVmrsCodes.has(op.code);
+    const hasTireQty = TIRE_QTY_CODES.includes(op.code);
+    const labelEl = document.createElement("label");
+    labelEl.className = "vmrs-item" + (isChecked ? " selected" : "");
+    
+   const maxQty = getMaxQtyForCode(op.code);
+    const qtyInputHtml = hasTireQty
+      ? `<input type="number" id="qtyInput_${op.code}" min="1" max="${maxQty}" value="${getTireQty(op.code)}"
+           title="Cantidad (Máx. ${maxQty})"
+           style="width:58px; padding:2px 6px; font-size:0.78rem; text-align:center; border-radius:4px; border:1px solid #f59e0b; background:#0f172a; color:#fbbf24; font-weight:bold; ${isChecked ? "" : "display:none;"}" />`
+      : "";
+    const displayMins = hasTireQty && isChecked ? (op.mins * getTireQty(op.code)) : op.mins;
+
+    labelEl.innerHTML = `
+      <div class="flex items-center gap-2">
+        <input type="checkbox" value="${op.code}" ${isChecked ? "checked" : ""} />
+        <span class="text-xs">${formatOpDisplayHtml(op)}</span>
+      </div>
+      <div class="flex items-center gap-2" style="flex-shrink:0;">
+        ${qtyInputHtml}
+        <span class="badge badge-tech" id="badgeMins_${op.code}">${displayMins} min</span>
+      </div>
+    `;
+
+    const cb = labelEl.querySelector('input[type="checkbox"]');
+    const qtyEl = hasTireQty ? labelEl.querySelector(`#qtyInput_${op.code}`) : null;
+    const badgeEl = labelEl.querySelector(`#badgeMins_${op.code}`);
+if (qtyEl) {
+      qtyEl.addEventListener("click", (ev) => ev.stopPropagation());
+      qtyEl.addEventListener("input", () => {
+        let v = parseInt(qtyEl.value, 10);
+        if (v > maxQty) {
+          v = maxQty;
+          qtyEl.value = maxQty;
+          const unitLabel = op.code === "77171-4" ? "rines" : "llantas";
+          showToast(`⚠️ El máximo permitido en ${op.code} es de ${maxQty} ${unitLabel}.`, "warn");
+        }
+        tireQtyMap[op.code] = (!isNaN(v) && v >= 1) ? v : 1;
+        if (badgeEl) badgeEl.textContent = `${op.mins * getTireQty(op.code)} min`;
+        updateCalculatedPreview();
+      });
+      qtyEl.addEventListener("blur", () => {
+        qtyEl.value = getTireQty(op.code);
+        if (badgeEl) badgeEl.textContent = `${op.mins * getTireQty(op.code)} min`;
+        updateCalculatedPreview();
+      });
+    }    cb.addEventListener("change", () => {
+      if (cb.checked) selectedVmrsCodes.add(op.code);
+      else selectedVmrsCodes.delete(op.code);
+      labelEl.classList.toggle("selected", cb.checked);
+      if (qtyEl) {
+        qtyEl.style.display = cb.checked ? "inline-block" : "none";
+        if (badgeEl) badgeEl.textContent = `${cb.checked ? (op.mins * getTireQty(op.code)) : op.mins} min`;
+      }
+      updateCalculatedPreview();
+    });
+
+    container.appendChild(labelEl);
+  });
+}
+function updateCalculatedPreview() {
+  const auxVal = document.getElementById("capAuxSelect").value;
+  const mult = auxVal === "AUX" ? (appState.config.auxMultiplier || 1.5) : 1;
+
+  let baseMins = 0;
+  selectedVmrsCodes.forEach(code => {
+    const op = VMRS_OPERATIONS.find(o => o.code === code);
+  if (op) {
+      baseMins += (op.mins * getTireQty(code));
+    }
+  });
+
+  let totalMins = Math.round(baseMins * mult);
+  const teamToggle = document.getElementById("capTeamToggle");
+  if (teamToggle && teamToggle.checked) {
+    const partners = document.querySelectorAll(".team-partner-cb:checked").length;
+    totalMins = Math.round(totalMins / (1 + partners));
+  }
+
+  document.getElementById("capSelectedOpsCount").textContent = `${selectedVmrsCodes.size} seleccionadas`;
+  const wasteBadge = document.getElementById("quickWasteStatus");
+  if (wasteBadge) {
+    const isWasteActive = selectedVmrsCodes.has("77998-DES");
+    wasteBadge.textContent = isWasteActive ? "Activo (360 min)" : "Inactivo";
+    wasteBadge.className = isWasteActive ? "badge badge-ok" : "badge badge-tech";
+  }
+  document.getElementById("capCalculatedMins").textContent = `${totalMins} min (${(totalMins / 60).toFixed(2)} hrs)`;
+
+  const btnSave = document.getElementById("btnSaveService");
+  const canSave = Boolean(capturedPhotoBase64 && selectedVmrsCodes.size > 0);
+  btnSave.disabled = !canSave;
+  btnSave.textContent = canSave
+    ? "💾 Guardar Orden de Unidad con Foto Validada"
+    : "💾 Guardar Orden de Unidad (Requiere Foto y Actividad)";
+}
+
+function initCaptureFormLogic() {
+  renderVmrsChecklist();
+
+  const searchInput = document.getElementById("capOpSearchInput");
+searchInput.addEventListener("input", () => renderVmrsChecklist(searchInput.value));
+
+  const btnQuickWaste = document.getElementById("btnQuickWasteLoad");
+  if (btnQuickWaste) {
+    btnQuickWaste.addEventListener("click", () => {
+      const wasteCode = "77998-DES";
+      if (selectedVmrsCodes.has(wasteCode)) {
+        selectedVmrsCodes.delete(wasteCode);
+      } else {
+        selectedVmrsCodes.add(wasteCode);
+      }
+      renderVmrsChecklist(searchInput.value);
+      updateCalculatedPreview();
+    });
+  }  document.getElementById("capAuxSelect").addEventListener("change", updateCalculatedPreview);
+
+  const manualToggle = document.getElementById("capManualTimeToggle");
+  const manualInput = document.getElementById("capManualTimeInput");
+  manualToggle.addEventListener("change", () => {
+    if (manualToggle.checked) {
+      manualInput.classList.remove("hidden");
+      const { timeStr } = getNowStrings();
+      manualInput.value = timeStr.slice(0, 5);
+    } else {
+      manualInput.classList.add("hidden");
+    }
+  });
+
+  const teamToggle = document.getElementById("capTeamToggle");
+  const teamBox = document.getElementById("capTeamPartnersBox");
+  teamToggle.addEventListener("change", () => {
+    teamBox.classList.toggle("hidden", !teamToggle.checked);
+    updateCalculatedPreview();
+  });
+
+  const photoInput = document.getElementById("capPhotoInput");
+  const photoPreview = document.getElementById("capPhotoPreview");
+  const photoStatus = document.getElementById("capPhotoStatus");
+
+  photoInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) {
+      capturedPhotoBase64 = null;
+      photoPreview.classList.add("hidden");
+      photoStatus.style.color = "#fbbf24";
+      photoStatus.textContent = "⚠️ Pendiente: Debes capturar o adjuntar la foto del inventario físico.";
+      updateCalculatedPreview();
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 540; // Optimizado para sincronización rápida en Firestore
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        capturedPhotoBase64 = canvas.toDataURL("image/jpeg", 0.58);
+
+        photoPreview.src = capturedPhotoBase64;
+        photoPreview.classList.remove("hidden");
+        photoStatus.style.color = "#34d399";
+        photoStatus.textContent = "✅ Foto de inventario cargada y validada.";
+        updateCalculatedPreview();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("serviceCaptureForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!appState.weeks.some(w => w.id === appState.activeWeekId)) {
+      return showToast("⚠️ No hay una semana operativa seleccionada.", "error");
+    }
+    if (!capturedPhotoBase64) {
+      return showToast("⚠️ La fotografía del inventario físico es obligatoria.", "error");
+    }
+    if (selectedVmrsCodes.size === 0) {
+      return showToast("⚠️ Debes seleccionar al menos una actividad VMRS.", "error");
+    }
+
+    const techId = document.getElementById("capTechSelect").value;
+    const dateVal = document.getElementById("capDateInput").value;
+    const unitVal = document.getElementById("capUnitInput").value.trim().toUpperCase();
+    const folioVal = document.getElementById("capFolioInput").value.trim().toUpperCase();
+    const auxVal = document.getElementById("capAuxSelect").value;
+    const mult = auxVal === "AUX" ? (appState.config.auxMultiplier || 1.5) : 1;
+
+    const { timeStr } = getNowStrings();
+    const finalTime = manualToggle.checked && manualInput.value
+      ? `${manualInput.value}:00`
+      : timeStr;
+
+    const ops = Array.from(selectedVmrsCodes)
+      .map(c => VMRS_OPERATIONS.find(o => o.code === c))
+      .filter(Boolean);
+
+   const sumMins = ops.reduce((acc, o) => acc + (o.mins * getTireQty(o.code)), 0);
+  const totalRawMins = Math.round(sumMins * mult);
+  const opCodesStr = ops.map(o => TIRE_QTY_CODES.includes(o.code) ? `${o.code} (x${getTireQty(o.code)})` : o.code).join(", ");
+  const opNamesHtml = ops.map(o => {
+    const baseHtml = formatOpDisplayHtml(o);
+    if (TIRE_QTY_CODES.includes(o.code)) {
+      const q = getTireQty(o.code);
+      return `${baseHtml} <strong>[x${q} llantas = ${o.mins * q} min]</strong>`;
+    }
+    return baseHtml;
+  }).join(" + ");
+
+    const partners = teamToggle.checked
+      ? Array.from(document.querySelectorAll(".team-partner-cb:checked")).map(cb => cb.value)
+      : [];
+    const allParticipants = [techId, ...partners];
+    const splitMins = Math.round(totalRawMins / allParticipants.length);
+    const teamGroupId = allParticipants.length > 1 ? "GRP-" + Date.now() : null;
+
+    const stamp = Date.now();
+    const photoId = `PH-${stamp}-${currentSession.userId}`;
+    photoCache.set(photoId, capturedPhotoBase64);
+    const batch = db.batch();
+    batch.set(PHOTO_COL.doc(photoId), { data: capturedPhotoBase64, createdAt: serverTimestamp(), createdBy: currentSession.userId });
+
+    allParticipants.forEach((participantId, idx) => {
+      const newId = `SRV-${stamp}-${idx}`;
+      batch.set(SRV_COL.doc(newId), {
+        id: newId,
+        weekId: appState.activeWeekId,
+        techId: participantId,
+        unit: unitVal,
+        folio: folioVal,
+        date: dateVal,
+        time: finalTime,
+        opCode: opCodesStr,
+        opName: opNamesHtml,
+        auxMult: mult,
+        rawMins: totalRawMins,
+        netMins: splitMins,
+        teamGroup: teamGroupId,
+        dupStatus: teamGroupId ? "TEAM_SPLIT" : "PENDING",
+        photoId,
+        createdBy: currentSession.userId,
+        createdAt: serverTimestamp(),
+        updatedBy: currentSession.userId,
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    batch.commit().catch(handleWriteError);
+    showToast(
+      allParticipants.length > 1
+        ? `✅ Orden guardada y dividida entre ${allParticipants.length} técnicos (${splitMins} min c/u).`
+        : `✅ Orden ${unitVal} guardada (${splitMins} min).`,
+      "success"
+    );
+
+    document.getElementById("capUnitInput").value = "";
+    document.getElementById("capFolioInput").value = "";
+    selectedVmrsCodes.clear();
+tireQtyMap = { "77100-2": 1, "77205-3": 1, "77932-2": 1, "77305-2": 1, "77171-4": 1 };    renderVmrsChecklist(searchInput.value);
+    capturedPhotoBase64 = null;
+    photoInput.value = "";
+    photoPreview.classList.add("hidden");
+    photoStatus.style.color = "#fbbf24";
+    photoStatus.textContent = "⚠️ Pendiente: Debes capturar o adjuntar la foto del inventario físico y marcar al menos 1 actividad.";
+    teamToggle.checked = false;
+    teamBox.classList.add("hidden");
+    updateCalculatedPreview();
+    renderAllViews();
+  });
+}
+
+function renderCaptureView() {
+  const { dateISO } = getNowStrings();
+  const dateInput = document.getElementById("capDateInput");
+  if (!dateInput.value) dateInput.value = dateISO;
+
+  const techSel = document.getElementById("capTechSelect");
+  const prevTech = techSel.value;
+  techSel.innerHTML = "";
+
+  if (currentSession.role === "TALACHERO") {
+    const me = appState.technicians.find(t => t.id === currentSession.techId);
+    if (me) {
+      const opt = document.createElement("option");
+      opt.value = me.id;
+      opt.textContent = `${me.id} - ${me.name}`;
+      techSel.appendChild(opt);
+    }
+    techSel.disabled = true;
+    document.getElementById("capTimeModeControls").classList.add("hidden");
+  } else {
+    techSel.disabled = false;
+    document.getElementById("capTimeModeControls").classList.remove("hidden");
+    appState.technicians.filter(t => t.active).forEach(t => {
+      const opt = document.createElement("option");
+      opt.value = t.id;
+      opt.textContent = `${t.id} - ${t.name} (${t.workshop})`;
+      if (t.id === prevTech) opt.selected = true;
+      techSel.appendChild(opt);
+    });
+  }
+
+  const teamCheckContainer = document.getElementById("capTeamCheckboxes");
+  const selectedExecutor = techSel.value;
+  const prevPartners = new Set(Array.from(document.querySelectorAll(".team-partner-cb:checked")).map(c => c.value));
+  teamCheckContainer.innerHTML = "";
+  appState.technicians.filter(t => t.active && t.id !== selectedExecutor).forEach(t => {
+    const lbl = document.createElement("label");
+    lbl.style.cssText = "display:flex; align-items:center; gap:5px; margin:0; cursor:pointer;";
+    lbl.innerHTML = `<input type="checkbox" class="team-partner-cb" value="${t.id}" style="width:auto;" ${prevPartners.has(t.id) ? "checked" : ""} /> <span>${t.id} - ${t.name}</span>`;
+    lbl.querySelector("input").addEventListener("change", updateCalculatedPreview);
+    teamCheckContainer.appendChild(lbl);
+  });
+
+  const tbody = document.getElementById("serviceLogTableBody");
+  tbody.innerHTML = "";
+
+  let logs = appState.services.filter(s => s.weekId === appState.activeWeekId);
+  if (currentSession.role === "TALACHERO") {
+    logs = logs.filter(s => s.techId === currentSession.techId);
+    document.getElementById("logScopeSubtitle").textContent = "Mostrando exclusivamente tus órdenes registradas (privacidad individual).";
+  } else {
+    document.getElementById("logScopeSubtitle").textContent = "Bitácora completa en tiempo real de órdenes capturadas en la semana activa.";
+  }
+
+  document.getElementById("logCountBadge").textContent = `${logs.length} órdenes`;
+
+  if (logs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">Aún no hay órdenes registradas en esta semana.</td></tr>`;
+    return;
+  }
+
+  logs.forEach(srv => {
+    const tech = appState.technicians.find(t => t.id === srv.techId);
+    const techLabel = tech ? `${tech.id} - ${tech.name}` : srv.techId;
+    const statusTag = srv.dupStatus === "VOIDED"
+      ? `<span class="badge badge-err">ANULADO (0m)</span>`
+      : (srv.teamGroup ? `<span class="badge badge-coord">EQUIPO</span>` : "");
+
+    const actionsHtml = currentSession.role === "SUPERADMIN"
+      ? `<div class="flex gap-1 flex-wrap">
+           <button type="button" class="btn-warning btn-sm" onclick="openEditServiceModal('${srv.id}')">✏️ Editar</button>
+           <button type="button" class="btn-danger btn-sm" onclick="deleteServiceRecord('${srv.id}')">🗑️ Eliminar</button>
+         </div>`
+      : `<button type="button" class="btn-secondary btn-sm" onclick="viewPhotoModal('${srv.id}')">Ver Foto</button>`;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${srv.date}</strong><br/><span class="font-mono text-xs text-muted">${srv.time}</span></td>
+      <td>${techLabel}</td>
+      <td><strong>${srv.unit}</strong><br/><span class="text-xs text-muted">Folio: ${srv.folio}</span></td>
+      <td class="text-xs">${srv.opName} ${srv.auxMult > 1 ? '<span class="badge badge-warn">AUX x1.5</span>' : ''} ${statusTag}</td>
+      <td><strong>${srv.netMins} min</strong></td>
+      <td><img ${photoImgAttrs(srv)} class="photo-thumb" alt="Inventario" onclick="viewPhotoModal('${srv.id}')" /></td>
+      <td>${actionsHtml}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function openEditServiceModal(serviceId) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  const srv = appState.services.find(s => s.id === serviceId);
+  if (!srv) return;
+
+  const techOptions = appState.technicians.filter(t => t.active).map(t =>
+    `<option value="${t.id}" ${t.id === srv.techId ? "selected" : ""}>${t.id} - ${t.name}</option>`
+  ).join("");
+
+  const qtyByCode = {};
+  String(srv.opCode || "").split(",").forEach(part => {
+    const mm = part.trim().match(/^(\S+?)(?:\s*\(x(\d+)\))?$/);
+    if (mm && mm[1]) qtyByCode[mm[1]] = Number(mm[2] || 1);
+  });
+  const currentCodes = new Set(Object.keys(qtyByCode));
+  const opsChecklist = VMRS_OPERATIONS.map(op => `
+    <label style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 6px; background:#0f172a; border-radius:6px; margin:0; cursor:pointer;">
+      <span class="flex items-center gap-2 text-xs">
+        <input type="checkbox" class="edit-vmrs-cb" value="${op.code}" ${currentCodes.has(op.code) ? "checked" : ""} style="width:auto;" />
+        <span><strong>${op.code}</strong> • ${op.name}</span>
+      </span>
+      <span class="badge badge-tech">${op.mins}m</span>
+    </label>
+  `).join("");
+
+  openModal(`
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="text-lg font-bold">✏️ Auditoría y Edición de Registro (548 - Yair)</h3>
+      <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <form id="editServiceForm" class="flex flex-col gap-3">
+      <div class="grid-2">
+        <div>
+          <label>Técnico Asignado</label>
+          <select id="editSrvTech">${techOptions}</select>
+        </div>
+        <div>
+          <label>Fecha de Operación</label>
+          <input type="date" id="editSrvDate" value="${srv.date}" required />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>Unidad / Económico</label>
+          <input type="text" id="editSrvUnit" value="${srv.unit}" style="text-transform:uppercase;" required />
+        </div>
+        <div>
+          <label>Folio de Inventario</label>
+          <input type="text" id="editSrvFolio" value="${srv.folio}" style="text-transform:uppercase;" required />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>Modalidad</label>
+          <select id="editSrvAux">
+            <option value="1" ${srv.auxMult <= 1 ? "selected" : ""}>Taller Patio (x1.0)</option>
+            <option value="1.5" ${srv.auxMult > 1 ? "selected" : ""}>Auxilio Vial (x1.5)</option>
+          </select>
+        </div>
+        <div>
+          <label>Minutos Netos Directos (Opcional)</label>
+          <input type="number" id="editSrvManualMins" value="${srv.netMins}" min="0" />
+        </div>
+      </div>
+      <div>
+        <label>Actividades VMRS (Marca o desmarca para recalcular)</label>
+        <div style="max-height:180px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; border:1px solid #334155; padding:6px; border-radius:8px;">
+          ${opsChecklist}
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button type="submit" class="btn-success w-full">💾 Guardar Cambios en la Nube</button>
+        <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById("editServiceForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const checkedCodes = Array.from(document.querySelectorAll(".edit-vmrs-cb:checked")).map(cb => cb.value);
+    if (checkedCodes.length === 0) {
+      return showToast("⚠️ Selecciona al menos una actividad VMRS.", "error");
+    }
+
+    const mult = parseFloat(document.getElementById("editSrvAux").value) || 1;
+    const ops = checkedCodes.map(c => VMRS_OPERATIONS.find(o => o.code === c)).filter(Boolean);
+    const qtyOf = (code) => TIRE_QTY_CODES.includes(code) ? (qtyByCode[code] || 1) : 1;
+    const calcMins = Math.round(ops.reduce((acc, o) => acc + o.mins * qtyOf(o.code), 0) * mult);
+    const teamSize = srv.teamGroup ? Math.max(1, appState.services.filter(x => x.teamGroup === srv.teamGroup).length) : 1;
+    const calcNet = Math.round(calcMins / teamSize);
+    const manualMins = parseInt(document.getElementById("editSrvManualMins").value, 10);
+
+    // Si cambió actividades o multiplicador usamos el cálculo nuevo, si solo editó datos mantenemos o aplicamos manual
+    const oldCodesStr = Array.from(currentCodes).sort().join(",");
+    const newCodesStr = checkedCodes.slice().sort().join(",");
+    const finalNetMins = (oldCodesStr !== newCodesStr || mult !== srv.auxMult)
+      ? calcNet
+      : (isNaN(manualMins) ? calcNet : manualMins);
+
+    const updates = {
+      techId: document.getElementById("editSrvTech").value,
+      date: document.getElementById("editSrvDate").value,
+      unit: document.getElementById("editSrvUnit").value.trim().toUpperCase(),
+      folio: document.getElementById("editSrvFolio").value.trim().toUpperCase(),
+      auxMult: mult,
+      opCode: ops.map(o => TIRE_QTY_CODES.includes(o.code) ? `${o.code} (x${qtyOf(o.code)})` : o.code).join(", "),
+      opName: ops.map(o => TIRE_QTY_CODES.includes(o.code)
+        ? `${formatOpDisplayHtml(o)} <strong>[x${qtyOf(o.code)} llantas = ${o.mins * qtyOf(o.code)} min]</strong>`
+        : formatOpDisplayHtml(o)).join(" + "),
+      rawMins: calcMins,
+      netMins: finalNetMins,
+      updatedBy: currentSession.userId,
+      updatedAt: serverTimestamp()
+    };
+
+    SRV_COL.doc(srv.id).update(updates).catch(handleWriteError);
+    closeModal();
+    showToast("✅ Registro actualizado.", "success");
+  });
+}
+
+function viewPhotoModal(serviceId) {
+  const srv = appState.services.find(s => s.id === serviceId);
+  if (!srv) return;
+  const tech = appState.technicians.find(t => t.id === srv.techId);
+  openModal(`
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="text-base font-bold">📸 Evidencia de Inventario • Unidad ${srv.unit}</h3>
+      <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <p class="text-xs text-muted mb-2">
+      <strong>Folio:</strong> ${srv.folio} | <strong>Técnico:</strong> ${tech ? tech.name : srv.techId} | <strong>Fecha/Hora:</strong> ${srv.date} ${srv.time}
+    </p>
+    <div class="text-xs mb-2">${srv.opName}</div>
+    <img ${photoImgAttrs(srv)} style="width:100%; border-radius:8px; border:1px solid #475569;" alt="Inventario completo" />
+  `);
+  hydratePhotos(document.getElementById("appModalContent"));
+}
+
+function deleteServiceRecord(serviceId) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  const srv = appState.services.find(s => s.id === serviceId);
+  if (!srv) return;
+  if (!confirm(`¿Seguro que deseas eliminar permanentemente la orden de la unidad ${srv.unit} (${srv.netMins} min)?`)) return;
+
+  SRV_COL.doc(serviceId).delete().catch(handleWriteError);
+  showToast("🗑️ Registro eliminado.", "info");
+}
+
+/* ==========================================================================
+   9. TABLERO PRIVADO INDIVIDUAL DEL TALACHERO
+   ========================================================================== */
+function renderMyPrivateDashboard() {
+  const techId = currentSession.techId;
+  const metrics = computeWeekMetrics(appState.activeWeekId);
+  const myStat = metrics.techStats.find(st => st.tech.id === techId);
+  if (!myStat) return;
+
+  document.getElementById("myDashName").textContent = `${myStat.tech.id} - ${myStat.tech.name}`;
+  document.getElementById("myDashMeta").textContent = `Categoría: ${myStat.tech.category} • Taller: ${myStat.tech.workshop}`;
+  document.getElementById("myDashBonus").textContent = `$${myStat.bonusInfo.amount.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN`;
+
+  const lvlBadge = document.getElementById("myDashLevelBadge");
+  lvlBadge.className = "badge mt-1 " + myStat.bonusInfo.cssClass;
+  lvlBadge.textContent = myStat.bonusInfo.label;
+
+  document.getElementById("myDashNetHours").textContent = `${myStat.netHours.toFixed(2)} hrs`;
+  document.getElementById("myDashPct").textContent = `${myStat.pct.toFixed(2)}%`;
+  document.getElementById("myDashServicesCount").textContent = myStat.servicesCount;
+  document.getElementById("myDashTardiesCount").textContent = `${myStat.tardyCount} / 3`;
+
+  const penaltyAlert = document.getElementById("myDashPenaltyAlert");
+  if (myStat.incidents.length > 0) {
+    penaltyAlert.classList.remove("hidden");
+    document.getElementById("myDashPenaltyDetail").textContent = myStat.incidents
+      .map(inc => `Unidad ${inc.unit} (${inc.type === "GARANTIA" ? "Garantía" : "Mala Reparación"}): -30.00 hrs — ${inc.reason}`)
+      .join(" | ");
+  } else {
+    penaltyAlert.classList.add("hidden");
+  }
+
+  const tardyAlert = document.getElementById("myDashTardyAlert");
+  if (myStat.tardyCount > 0) {
+    tardyAlert.classList.remove("hidden");
+    document.getElementById("myDashTardyDetail").textContent = myStat.tardyCount >= 3
+      ? "Has acumulado 3 o más retardos en la semana. Conforme a reglamento, el bono semanal queda cancelado ($0.00)."
+      : `Llevas ${myStat.tardyCount} retardo(s) registrado(s). Al llegar a 3 retardos se cancela el bono semanal.`;
+  } else {
+    tardyAlert.classList.add("hidden");
+  }
+
+  const fillPct = Math.min(100, (myStat.netHours / 52) * 100);
+  const bar = document.getElementById("myDashProgressBar");
+  bar.style.width = fillPct + "%";
+  bar.style.background = myStat.bonusInfo.colorHex;
+
+  const missing52 = Math.max(0, 52 - myStat.netHours);
+  document.getElementById("myDashNextGoalText").textContent = missing52 === 0
+    ? "¡Nivel máximo Azul (52 hrs) alcanzado!"
+    : `Faltan ${missing52.toFixed(2)} hrs para nivel Azul ($2,557.75)`;
+
+  const tbody = document.getElementById("myDashHistoryBody");
+  tbody.innerHTML = "";
+  const myServices = appState.services.filter(s => s.weekId === appState.activeWeekId && s.techId === techId);
+
+  if (myServices.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">Aún no tienes órdenes registradas esta semana.</td></tr>`;
+    return;
+  }
+
+  myServices.forEach(srv => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${srv.date} <span class="font-mono text-xs text-muted">${srv.time}</span></td>
+      <td><strong>${srv.unit}</strong></td>
+      <td>${srv.folio}</td>
+      <td class="text-xs">${srv.opName}</td>
+      <td>${srv.auxMult > 1 ? "Auxilio x1.5" : (srv.teamGroup ? "Equipo" : "Individual")}</td>
+      <td><strong>${srv.netMins} min</strong></td>
+      <td><img ${photoImgAttrs(srv)} class="photo-thumb" alt="Foto" onclick="viewPhotoModal('${srv.id}')" /></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ==========================================================================
+   10. DETECTOR DE UNIDADES DUPLICADAS Y TRABAJO EN EQUIPO
+   ========================================================================== */
+function renderDuplicatesView() {
+  const container = document.getElementById("duplicatesContainer");
+  container.innerHTML = "";
+
+  const weekServices = appState.services.filter(s => s.weekId === appState.activeWeekId && s.dupStatus !== "VOIDED");
+  const groups = {};
+
+  weekServices.forEach(srv => {
+    const key = `${srv.date}_${normalizeUnitCode(srv.unit)}`;
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(srv);
+  });
+
+  const duplicateGroups = Object.values(groups).filter(arr => arr.length > 1);
+  document.getElementById("dupCountBadge").textContent = `${duplicateGroups.length} unidad(es) con múltiples registros`;
+
+  if (duplicateGroups.length === 0) {
+    container.innerHTML = `<div class="panel text-center text-muted">✅ No se detectan unidades duplicadas pendientes en esta semana.</div>`;
+    return;
+  }
+
+  duplicateGroups.forEach((grp, idx) => {
+    const card = document.createElement("div");
+    card.className = "panel";
+    card.style.borderColor = "#f59e0b";
+
+    const rowsHtml = grp.map(srv => {
+      const t = appState.technicians.find(x => x.id === srv.techId);
+      return `
+        <div class="flex items-center justify-between flex-wrap gap-2 p-2 mt-1" style="background:#0f172a; border-radius:6px;">
+          <div class="text-xs">
+            <strong>${t ? `${t.id} - ${t.name}` : srv.techId}</strong> • Hora: <span class="font-mono">${srv.time}</span> • Folio: ${srv.folio}<br/>
+            ${srv.opName} — <strong>${srv.netMins} min</strong>
+          </div>
+          <div class="flex gap-1">
+            <button type="button" class="btn-secondary btn-sm" onclick="viewPhotoModal('${srv.id}')">Ver Foto</button>
+            <button type="button" class="btn-danger btn-sm" onclick="voidDuplicateService('${srv.id}')">Anular (0 min)</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    card.innerHTML = `
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <span class="badge badge-warn">ALERTA #${idx + 1}</span>
+          <strong class="ml-1">Unidad ${grp[0].unit} • Fecha ${grp[0].date} (${grp.length} registros)</strong>
+        </div>
+        <button type="button" class="btn-primary btn-sm" onclick="splitGroupAsTeam('${grp.map(x => x.id).join(",")}')">🤝 Dividir Tiempos como Equipo</button>
+      </div>
+      ${rowsHtml}
+    `;
+    container.appendChild(card);
+  });
+}
+
+function splitGroupAsTeam(idsCsv) {
+  const ids = idsCsv.split(",");
+  const records = ids.map(id => appState.services.find(s => s.id === id)).filter(Boolean);
+  if (records.length < 2) return;
+
+  const grpId = "TEAM-" + Date.now();
+  const batch = db.batch();
+  records.forEach(r => {
+    batch.update(SRV_COL.doc(r.id), {
+      netMins: Math.round(r.rawMins / records.length),
+      teamGroup: grpId,
+      dupStatus: "TEAM_SPLIT",
+      updatedBy: whoAmI(),
+      updatedAt: serverTimestamp()
+    });
+  });
+  batch.commit().catch(handleWriteError);
+  showToast("🤝 Tiempos divididos equitativamente entre los técnicos.", "success");
+}
+
+function voidDuplicateService(serviceId) {
+  const srv = appState.services.find(s => s.id === serviceId);
+  if (!srv) return;
+  SRV_COL.doc(serviceId).update({
+    netMins: 0,
+    dupStatus: "VOIDED",
+    updatedBy: whoAmI(),
+    updatedAt: serverTimestamp()
+  }).catch(handleWriteError);
+  showToast("🚫 Registro duplicado anulado (0 minutos acreditados).", "warning");
+}
+
+/* ==========================================================================
+   11. CONTROL DE CHECADAS Y RETARDOS (LUNES A DOMINGO)
+   ========================================================================== */
+function parseHHMM(str) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(str || ""));
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/* Minutos que el técnico estuvo en el taller ese día (entrada → salida).
+   Si salió después de medianoche (turno de noche) se suma el día siguiente. */
+function workedMinsOfDay(info) {
+  if (!info || info.shift === "DESCANSO") return 0;
+  const a = parseHHMM(info.checkIn);
+  const b = parseHHMM(info.checkOut);
+  if (a === null || b === null) return 0;
+  let diff = b - a;
+  if (diff < 0) diff += 24 * 60;
+  const lunch = Number(appState.config.lunchMins) || 0;
+  return Math.max(0, diff - (diff > 5 * 60 ? lunch : 0));
+}
+
+function presenceForRecord(rec) {
+  let mins = 0, missingExit = 0, daysWorked = 0;
+  Object.values(rec || {}).forEach(info => {
+    if (!info || info.shift === "DESCANSO") return;
+    if (parseHHMM(info.checkIn) !== null && parseHHMM(info.checkOut) === null) missingExit++;
+    const w = workedMinsOfDay(info);
+    if (w > 0) { mins += w; daysWorked++; }
+  });
+  return { mins, missingExit, daysWorked };
+}
+
+function fmtHrs(mins) {
+  return (mins / 60).toFixed(2);
+}
+
+/* Aprovechamiento = horas productivas ÷ horas en el taller */
+function usagePct(prodMins, presenceMins) {
+  return presenceMins > 0 ? (prodMins / presenceMins) * 100 : null;
+}
+
+function fillAttendanceFormFromRecord() {
+  const techId = document.getElementById("attTechSelect").value;
+  const day = document.getElementById("attDaySelect").value;
+  const rec = (appState.attendance[`${appState.activeWeekId}_${techId}`] || {})[day];
+  const inEl = document.getElementById("attCheckInInput");
+  const outEl = document.getElementById("attCheckOutInput");
+  const shiftEl = document.getElementById("attShiftSelect");
+  if (rec && rec.shift !== "DESCANSO") {
+    shiftEl.value = rec.shift;
+    inEl.value = rec.checkIn && rec.checkIn !== "--:--" ? rec.checkIn : "";
+    outEl.value = rec.checkOut || "";
+  } else {
+    if (rec && rec.shift === "DESCANSO") shiftEl.value = "DESCANSO";
+    else if (shiftEl.value === "DESCANSO" || shiftEl.value === "BORRAR") shiftEl.value = "08:00";
+    inEl.value = rec ? "" : (shiftEl.value.includes(":") ? shiftEl.value : "08:00");
+    outEl.value = "";
+  }
+}
+
+function initAttendanceLogic() {
+  ["attTechSelect", "attDaySelect"].forEach(id =>
+    document.getElementById(id).addEventListener("change", fillAttendanceFormFromRecord)
+  );
+
+  document.getElementById("attendanceForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const techId = document.getElementById("attTechSelect").value;
+    const day = document.getElementById("attDaySelect").value;
+    const shift = document.getElementById("attShiftSelect").value;
+    const checkIn = document.getElementById("attCheckInInput").value;
+    const checkOut = document.getElementById("attCheckOutInput").value;
+
+    const weekId = appState.activeWeekId;
+    if (!weekId) return showToast("⚠️ No hay semana seleccionada.", "error");
+    const key = `${weekId}_${techId}`;
+    let dayValue;
+    if (shift === "BORRAR") {
+      dayValue = firebase.firestore.FieldValue.delete();
+    } else if (shift === "DESCANSO") {
+      dayValue = { shift: "DESCANSO", checkIn: "--:--", checkOut: "", tardy: false };
+    } else {
+      if (!checkIn) return showToast("⚠️ Escribe la hora de entrada.", "error");
+      const [shH, shM] = shift.split(":").map(Number);
+      const [inH, inM] = checkIn.split(":").map(Number);
+      const diffMins = (inH * 60 + inM) - (shH * 60 + shM);
+      const isTardy = diffMins > (appState.config.toleranceMins || 10);
+      dayValue = { shift, checkIn, checkOut: checkOut || "", tardy: isTardy };
+    }
+
+    // Se actualiza en pantalla al instante, aunque no haya señal
+    if (!appState.attendance[key]) appState.attendance[key] = {};
+    if (shift === "BORRAR") delete appState.attendance[key][day];
+    else appState.attendance[key][day] = dayValue;
+    renderAllViews();
+
+    ATT_COL.doc(key).set({ weekId, techId, days: { [day]: dayValue } }, { merge: true }).catch(handleWriteError);
+    const worked = shift === "BORRAR" ? 0 : workedMinsOfDay(dayValue);
+    showToast(
+      shift === "BORRAR" ? "🗑️ Checada borrada." :
+      shift === "DESCANSO" ? "✅ Descanso registrado." :
+      checkOut ? `✅ Checada guardada: ${fmtHrs(worked)} hrs en el taller.` : "✅ Entrada guardada. Falta registrar la salida.",
+      "success"
+    );
+  });
+}
+
+function renderAttendanceView() {
+  document.getElementById("attToleranceLabel").textContent = appState.config.toleranceMins || 10;
+  const lunchLbl = document.getElementById("attLunchLabel");
+  if (lunchLbl) lunchLbl.textContent = Number(appState.config.lunchMins) || 0;
+
+  const sel = document.getElementById("attTechSelect");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  appState.technicians.filter(t => t.active).forEach(t => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `${t.id} - ${t.name}`;
+    if (t.id === prev) opt.selected = true;
+    sel.appendChild(opt);
+  });
+
+  const metrics = computeWeekMetrics(appState.activeWeekId);
+  const tbody = document.getElementById("attendanceMatrixBody");
+  tbody.innerHTML = "";
+  const days = ["LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM"];
+  let totPresence = 0, totProd = 0;
+
+  metrics.techStats.forEach(st => {
+    const t = st.tech;
+    const rec = appState.attendance[`${appState.activeWeekId}_${t.id}`] || {};
+    const cells = days.map(d => {
+      const info = rec[d];
+      if (!info) return `<td class="text-xs text-muted">--</td>`;
+      if (info.shift === "DESCANSO") return `<td class="text-xs" style="color:#38bdf8;">DESCANSO</td>`;
+      const color = info.tardy ? "#f87171" : "#34d399";
+      const tag = info.tardy ? " (R)" : "";
+      const out = info.checkOut
+        ? `${info.checkOut}<br/><strong>${fmtHrs(workedMinsOfDay(info))} h</strong>`
+        : `<span style="color:#fbbf24;">⚠️ sin salida</span>`;
+      return `<td class="text-xs" style="line-height:1.35;"><span style="color:${color}; font-weight:bold;">${info.checkIn}${tag}</span> → ${out}</td>`;
+    }).join("");
+
+    totPresence += st.presenceMins;
+    totProd += st.netMins;
+    const usage = usagePct(st.netMins, st.presenceMins);
+    const usageTxt = usage === null ? "--" : usage.toFixed(1) + "%";
+    const usageColor = usage === null ? "#94a3b8" : (usage >= 80 ? "#34d399" : (usage >= 60 ? "#fbbf24" : "#f87171"));
+    const missing = st.missingExit > 0 ? `<br/><span class="text-xs" style="color:#fbbf24;">⚠️ ${st.missingExit} sin salida</span>` : "";
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${t.id}</strong> - ${t.name}</td>
+      ${cells}
+      <td><strong>${fmtHrs(st.presenceMins)} h</strong>${missing}</td>
+      <td><strong>${st.netHours.toFixed(2)} h</strong></td>
+      <td style="color:${usageColor}; font-weight:bold;">${usageTxt}</td>
+      <td><strong>${st.tardyCount} / 3</strong></td>
+      <td>${st.tardyCount >= 3 ? '<span class="badge badge-err">BONO CANCELADO</span>' : '<span class="badge badge-ok">ACTIVO</span>'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const totUsage = usagePct(totProd, totPresence);
+  const tfoot = document.createElement("tr");
+  tfoot.innerHTML = `
+    <td colspan="8" class="text-right"><strong>TOTAL PATIO</strong></td>
+    <td><strong>${fmtHrs(totPresence)} h</strong></td>
+    <td><strong>${fmtHrs(totProd)} h</strong></td>
+    <td><strong>${totUsage === null ? "--" : totUsage.toFixed(1) + "%"}</strong></td>
+    <td colspan="2"></td>`;
+  tfoot.style.background = "#1e293b";
+  tbody.appendChild(tfoot);
+}
+
+/* ==========================================================================
+   11-B. GRÁFICA MENSUAL DE PRODUCTIVIDAD (PERFIL 548 - MANUEL YAIR)
+   ========================================================================== */
+function computeMonthMetrics() {
+  const wk = appState.weeks.find(w => w.id === appState.activeWeekId);
+  if (!wk) return null;
+  const monthKey = wk.monthKey;
+  const monthWeeks = appState.weeks.filter(w => w.monthKey === monthKey)
+    .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
+  const weekIds = monthWeeks.map(w => w.id);
+  const baseHours = appState.config.weeklyBaseHours || 48;
+  const monthBaseHours = baseHours * monthWeeks.length;
+
+  const rows = appState.technicians.filter(t => t.active).map(tech => {
+    const srvs = appState.services.filter(s => weekIds.includes(s.weekId) && s.techId === tech.id && s.dupStatus !== "VOIDED");
+    const grossMins = srvs.reduce((a, s) => a + (Number(s.netMins) || 0), 0);
+    const incs = appState.incidents.filter(i => weekIds.includes(i.weekId) && i.techId === tech.id).length;
+    const prodMins = Math.max(0, grossMins - incs * 30 * 60);
+    let presenceMins = 0;
+    weekIds.forEach(id => { presenceMins += presenceForRecord(appState.attendance[`${id}_${tech.id}`]).mins; });
+    return {
+      tech,
+      orders: srvs.length,
+      incidents: incs,
+      prodHours: prodMins / 60,
+      presenceHours: presenceMins / 60,
+      pct: monthBaseHours > 0 ? (prodMins / 60 / monthBaseHours) * 100 : 0,
+      usage: usagePct(prodMins, presenceMins)
+    };
+  }).sort((a, b) => b.pct - a.pct);
+
+  return { monthKey, monthWeeks, monthBaseHours, rows };
+}
+
+const MONTH_NAMES_ES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+function monthLabel(monthKey) {
+  const [y, m] = String(monthKey || "").split("-").map(Number);
+  return m ? `${MONTH_NAMES_ES[m - 1]} ${y}` : monthKey;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function shortName(name) {
+  const parts = String(name).split(/\s+/);
+  return parts.length > 2 ? `${parts[0]} ${parts[1]}` : String(name);
+}
+
+function attachChartTooltips(root) {
+  const tip = document.getElementById("chartTooltip");
+  root.querySelectorAll("[data-tip]").forEach(el => {
+    el.addEventListener("mousemove", ev => {
+      tip.innerHTML = el.getAttribute("data-tip");
+      tip.classList.remove("hidden");
+      const x = Math.min(window.innerWidth - tip.offsetWidth - 12, ev.clientX + 14);
+      tip.style.left = x + "px";
+      tip.style.top = (ev.clientY + 14) + "px";
+    });
+    el.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+  });
+}
+
+function renderMonthlyChartView() {
+  const box = document.getElementById("monthChartsContainer");
+  if (!box) return;
+  const data = computeMonthMetrics();
+  if (!data) {
+    box.innerHTML = `<div class="panel text-center text-muted">No hay semana seleccionada.</div>`;
+    return;
+  }
+  const { rows, monthWeeks, monthBaseHours } = data;
+  document.getElementById("monthChartTitle").textContent = `Productividad de Técnicos • ${monthLabel(data.monthKey)}`;
+  document.getElementById("monthChartSubtitle").textContent =
+    `${monthWeeks.length} semana(s) registradas en el mes • Meta 100% = ${monthBaseHours.toFixed(0)} hrs por técnico (${appState.config.weeklyBaseHours || 48} hrs × ${monthWeeks.length})`;
+
+  const totProd = rows.reduce((a, r) => a + r.prodHours, 0);
+  const totPres = rows.reduce((a, r) => a + r.presenceHours, 0);
+  const avgPct = rows.length ? rows.reduce((a, r) => a + r.pct, 0) / rows.length : 0;
+  const totUsage = totPres > 0 ? (totProd / totPres) * 100 : null;
+
+  const W = Math.max(560, Math.min(1100, box.clientWidth || 900));
+  const labelW = 190, rightPad = 70;
+  const plotW = W - labelW - rightPad;
+
+  /* ---- Gráfica 1: % de productividad del mes por técnico ---- */
+  const maxPct = Math.max(120, ...rows.map(r => r.pct)) ;
+  const xP = v => labelW + (Math.min(v, maxPct) / maxPct) * plotW;
+  const rowH = 30, top1 = 34;
+  const h1 = top1 + rows.length * rowH + 28;
+  const tiers = [71, 83, 96, 108];
+  let svg1 = `<svg viewBox="0 0 ${W} ${h1}" width="100%" role="img" aria-label="Porcentaje de productividad del mes por técnico" style="display:block; font-family:inherit;">`;
+  tiers.forEach(t => {
+    const x = xP(t);
+    svg1 += `<line x1="${x}" y1="${top1 - 6}" x2="${x}" y2="${h1 - 24}" stroke="#475569" stroke-width="1" stroke-dasharray="3 4"/>`;
+    svg1 += `<text x="${x}" y="${top1 - 12}" fill="#94a3b8" font-size="11" text-anchor="middle">${t}%</text>`;
+  });
+  svg1 += `<line x1="${labelW}" y1="${top1 - 6}" x2="${labelW}" y2="${h1 - 24}" stroke="#64748b" stroke-width="1"/>`;
+  rows.forEach((r, i) => {
+    const y = top1 + i * rowH;
+    const bw = Math.max(0, xP(r.pct) - labelW);
+    const tipHtml = `<strong>${escapeHtml(r.tech.id + " - " + r.tech.name)}</strong><br/>Productividad del mes: <strong>${r.pct.toFixed(1)}%</strong><br/>Horas productivas: ${r.prodHours.toFixed(2)} de ${monthBaseHours.toFixed(0)} hrs<br/>Órdenes: ${r.orders}${r.incidents ? `<br/>Incidencias: ${r.incidents} (-${r.incidents * 30} hrs)` : ""}`;
+    svg1 += `<g data-tip="${escapeHtml(tipHtml)}" style="cursor:default;">`;
+    svg1 += `<rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>`;
+    svg1 += `<text x="${labelW - 10}" y="${y + rowH / 2 + 4}" fill="#e2e8f0" font-size="12" text-anchor="end">${escapeHtml(r.tech.id + " " + shortName(r.tech.name))}</text>`;
+    if (bw > 0) svg1 += `<path d="M${labelW},${y + 6} h${Math.max(0, bw - 4)} a4,4 0 0 1 4,4 v${rowH - 20} a4,4 0 0 1 -4,4 h-${Math.max(0, bw - 4)} z" fill="var(--series-1)"/>`;
+    svg1 += `<text x="${labelW + bw + 6}" y="${y + rowH / 2 + 4}" fill="#f8fafc" font-size="12" font-weight="700">${r.pct.toFixed(1)}%</text>`;
+    svg1 += `</g>`;
+  });
+  svg1 += `<text x="${labelW}" y="${h1 - 6}" fill="#94a3b8" font-size="11">Líneas punteadas = niveles de bono (Naranja 71% • Amarillo 83% • Verde 96% • Azul 108%)</text>`;
+  svg1 += `</svg>`;
+
+  /* ---- Gráfica 2: horas productivas vs horas en el taller ---- */
+  const maxH = Math.max(1, ...rows.map(r => Math.max(r.prodHours, r.presenceHours)));
+  const niceMax = Math.ceil(maxH / 20) * 20;
+  const xH = v => labelW + (v / niceMax) * plotW;
+  const barH = 10, gap = 2, rowH2 = 34, top2 = 22;
+  const h2 = top2 + rows.length * rowH2 + 26;
+  let svg2 = `<svg viewBox="0 0 ${W} ${h2}" width="100%" role="img" aria-label="Horas productivas contra horas en el taller por técnico" style="display:block; font-family:inherit;">`;
+  for (let v = 0; v <= niceMax; v += niceMax / 4) {
+    const x = xH(v);
+    svg2 += `<line x1="${x}" y1="${top2 - 4}" x2="${x}" y2="${h2 - 22}" stroke="#334155" stroke-width="1"/>`;
+    svg2 += `<text x="${x}" y="${h2 - 6}" fill="#94a3b8" font-size="11" text-anchor="middle">${v.toFixed(0)} h</text>`;
+  }
+  const bar = (x0, y, w, color) => w <= 0 ? "" :
+    `<path d="M${x0},${y} h${Math.max(0, w - 4)} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h-${Math.max(0, w - 4)} z" fill="${color}"/>`;
+  rows.forEach((r, i) => {
+    const y = top2 + i * rowH2 + 5;
+    const wp = xH(r.prodHours) - labelW;
+    const wt = xH(r.presenceHours) - labelW;
+    const usageTxt = r.usage === null ? "sin checadas" : `${r.usage.toFixed(0)}% aprovechado`;
+    const tipHtml = `<strong>${escapeHtml(r.tech.id + " - " + r.tech.name)}</strong><br/><span style="color:var(--series-1)">■</span> Productivas: ${r.prodHours.toFixed(2)} hrs<br/><span style="color:var(--series-2)">■</span> En el taller (checadas): ${r.presenceHours.toFixed(2)} hrs<br/>Aprovechamiento: <strong>${r.usage === null ? "--" : r.usage.toFixed(1) + "%"}</strong>`;
+    svg2 += `<g data-tip="${escapeHtml(tipHtml)}">`;
+    svg2 += `<rect x="0" y="${y - 5}" width="${W}" height="${rowH2}" fill="transparent"/>`;
+    svg2 += `<text x="${labelW - 10}" y="${y + barH + 3}" fill="#e2e8f0" font-size="12" text-anchor="end">${escapeHtml(r.tech.id + " " + shortName(r.tech.name))}</text>`;
+    svg2 += bar(labelW, y, wp, "var(--series-1)");
+    svg2 += bar(labelW, y + barH + gap, wt, "var(--series-2)");
+    svg2 += `<text x="${labelW + Math.max(wp, wt) + 6}" y="${y + barH + 3}" fill="#cbd5e1" font-size="11">${usageTxt}</text>`;
+    svg2 += `</g>`;
+  });
+  svg2 += `</svg>`;
+
+  const tableRows = rows.map(r => `
+    <tr>
+      <td><strong>${r.tech.id}</strong> - ${escapeHtml(r.tech.name)}</td>
+      <td class="text-right">${r.prodHours.toFixed(2)}</td>
+      <td class="text-right">${r.pct.toFixed(1)}%</td>
+      <td class="text-right">${r.presenceHours.toFixed(2)}</td>
+      <td class="text-right">${r.usage === null ? "--" : r.usage.toFixed(1) + "%"}</td>
+      <td class="text-right">${r.orders}</td>
+      <td class="text-right">${r.incidents}</td>
+    </tr>`).join("");
+
+  box.innerHTML = `
+    <div class="grid-4 mb-3">
+      <div class="panel"><div class="text-xs text-muted">Horas productivas del mes</div><div class="text-xl font-bold mt-1">${totProd.toFixed(2)} h</div></div>
+      <div class="panel"><div class="text-xs text-muted">Horas en el taller (checadas)</div><div class="text-xl font-bold mt-1">${totPres.toFixed(2)} h</div></div>
+      <div class="panel"><div class="text-xs text-muted">Productividad promedio</div><div class="text-xl font-bold mt-1">${avgPct.toFixed(1)}%</div></div>
+      <div class="panel"><div class="text-xs text-muted">Aprovechamiento del tiempo</div><div class="text-xl font-bold mt-1">${totUsage === null ? "--" : totUsage.toFixed(1) + "%"}</div><div class="text-xs text-muted">productivas ÷ en el taller</div></div>
+    </div>
+
+    <div class="panel mb-3">
+      <h3 class="text-sm font-bold mb-1">% de productividad del mes por técnico</h3>
+      <p class="text-xs text-muted mb-2">Horas productivas del mes ÷ meta del mes. Pasa el cursor sobre una barra para ver el detalle.</p>
+      ${svg1}
+    </div>
+
+    <div class="panel mb-3">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+        <h3 class="text-sm font-bold">Horas productivas vs. horas en el taller</h3>
+        <div class="flex gap-3 text-xs">
+          <span class="flex items-center gap-1"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--series-1);"></span> Productivas</span>
+          <span class="flex items-center gap-1"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--series-2);"></span> En el taller (checadas)</span>
+        </div>
+      </div>
+      ${svg2}
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr>
+          <th>Técnico</th><th class="text-right">Hrs Productivas</th><th class="text-right">% Productividad</th>
+          <th class="text-right">Hrs en Taller</th><th class="text-right">Aprovechamiento</th><th class="text-right">Órdenes</th><th class="text-right">Incidencias</th>
+        </tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="7" class="text-center text-muted">Sin técnicos activos.</td></tr>`}</tbody>
+      </table>
+    </div>
+  `;
+  attachChartTooltips(box);
+}
+
+/* ==========================================================================
+   12. INCIDENCIAS (-30 HRS POR NORMA) Y KPI MENSUAL DE CALIDAD
+   ========================================================================== */
+function initIncidentsLogic() {
+  document.getElementById("incidentForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (currentSession.role !== "SUPERADMIN") {
+      return showToast("⛔ Solo 548 - MANUEL YAIR RENDON JIMENEZ puede aplicar sanciones de -30 hrs.", "error");
+    }
+
+    const techId = document.getElementById("incTechSelect").value;
+    const unit = document.getElementById("incUnitInput").value.trim().toUpperCase();
+    const type = document.getElementById("incTypeSelect").value;
+    const date = document.getElementById("incDateInput").value;
+    const reason = document.getElementById("incReasonInput").value.trim();
+    const weekObj = appState.weeks.find(w => w.id === appState.activeWeekId);
+
+    const incId = "INC-" + Date.now();
+    INC_COL.doc(incId).set({
+      id: incId,
+      weekId: appState.activeWeekId,
+      monthKey: weekObj ? weekObj.monthKey : date.slice(0, 7),
+      techId,
+      unit,
+      type,
+      date,
+      reason,
+      hoursDeducted: 30,
+      appliedBy: "548 - MANUEL YAIR RENDON JIMENEZ"
+    }).catch(handleWriteError);
+
+    document.getElementById("incUnitInput").value = "";
+    document.getElementById("incReasonInput").value = "";
+    renderAllViews();
+    showToast("⚠️ Penalización de -30.00 horas aplicada por norma.", "warning");
+  });
+
+  document.getElementById("kpiMonthSelect").addEventListener("change", renderIncidentsAndKpiView);
+}
+
+function renderIncidentsAndKpiView() {
+  const { dateISO } = getNowStrings();
+  const incDate = document.getElementById("incDateInput");
+  if (!incDate.value) incDate.value = dateISO;
+
+  const formCard = document.getElementById("incidentFormCard");
+  if (currentSession.role === "SUPERADMIN") {
+    formCard.classList.remove("hidden");
+  } else {
+    formCard.classList.add("hidden");
+  }
+
+  const techSel = document.getElementById("incTechSelect");
+  const prev = techSel.value;
+  techSel.innerHTML = "";
+  appState.technicians.filter(t => t.active).forEach(t => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `${t.id} - ${t.name}`;
+    if (t.id === prev) opt.selected = true;
+    techSel.appendChild(opt);
+  });
+
+  const monthSel = document.getElementById("kpiMonthSelect");
+  const activeWk = appState.weeks.find(w => w.id === appState.activeWeekId);
+  const months = activeWk ? [activeWk.monthKey] : [];
+  const selectedMonth = months[0] || "";
+  monthSel.innerHTML = "";
+  months.forEach(m => {
+    const opt = document.createElement("option");
+    opt.value = m;
+    opt.textContent = `Mes: ${m}`;
+    if (m === selectedMonth) opt.selected = true;
+    monthSel.appendChild(opt);
+  });
+
+  const monthWeekIds = appState.weeks.filter(w => w.monthKey === selectedMonth).map(w => w.id);
+  const monthServices = appState.services.filter(s => monthWeekIds.includes(s.weekId) && s.dupStatus !== "VOIDED");
+  const monthIncidents = appState.incidents.filter(i => i.monthKey === selectedMonth);
+
+  const malaRep = monthIncidents.filter(i => i.type === "MALA_REPARACION").length;
+  const garantias = monthIncidents.filter(i => i.type === "GARANTIA").length;
+  const qualityPct = monthServices.length > 0
+    ? Math.max(0, ((monthServices.length - monthIncidents.length) / monthServices.length) * 100)
+    : 100;
+
+  document.getElementById("kpiQualityPct").textContent = qualityPct.toFixed(1) + "%";
+  document.getElementById("kpiTotalIncidents").textContent = monthIncidents.length;
+  document.getElementById("kpiBreakdownText").textContent = `${malaRep} Mala Rep. • ${garantias} Garantías`;
+  document.getElementById("kpiPenaltyHours").textContent = `${monthIncidents.length * 30} hrs`;
+
+  const kpiBody = document.getElementById("kpiTechTableBody");
+  kpiBody.innerHTML = "";
+  appState.technicians.filter(t => t.active).forEach(t => {
+    const tSrvs = monthServices.filter(s => s.techId === t.id).length;
+    const tIncs = monthIncidents.filter(i => i.techId === t.id).length;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${t.id}</strong> - ${t.name}</td>
+      <td>${tSrvs}</td>
+      <td>${tIncs}</td>
+      <td>${tIncs * 30} hrs</td>
+      <td>${tIncs === 0 ? '<span class="badge badge-ok">SIN INCIDENCIAS</span>' : '<span class="badge badge-err">CON PENALIZACIÓN</span>'}</td>
+    `;
+    kpiBody.appendChild(tr);
+  });
+
+  const weekIncidents = appState.incidents.filter(i => i.weekId === appState.activeWeekId);
+  const incBody = document.getElementById("incidentsTableBody");
+  incBody.innerHTML = "";
+
+  if (weekIncidents.length === 0) {
+    incBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">Sin penalizaciones aplicadas en esta semana.</td></tr>`;
+    return;
+  }
+
+  weekIncidents.forEach(inc => {
+    const t = appState.technicians.find(x => x.id === inc.techId);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${inc.date}</td>
+      <td><strong>${t ? `${t.id} - ${t.name}` : inc.techId}</strong></td>
+      <td>${inc.unit}</td>
+      <td>${inc.type === "GARANTIA" ? "Garantía" : "Mala Reparación"}</td>
+      <td class="text-xs">${inc.reason}</td>
+      <td><span class="badge badge-err">-30.00 hrs</span></td>
+      <td class="text-xs">${inc.appliedBy}</td>
+      <td>
+        ${currentSession.role === "SUPERADMIN"
+          ? `<button type="button" class="btn-secondary btn-sm" onclick="revokeIncident('${inc.id}')">Levantar Sanción</button>`
+          : `<span class="text-xs text-muted">Solo lectura</span>`}
+      </td>
+    `;
+    incBody.appendChild(tr);
+  });
+}
+
+function revokeIncident(incId) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  INC_COL.doc(incId).delete().catch(handleWriteError);
+  showToast("✅ Penalización levantada.", "info");
+}
+
+/* ==========================================================================
+   13. TABLA OFICIAL DE NÓMINA Y AUTORIZACIÓN EXCLUSIVA DE YAIR (#548)
+   ========================================================================== */
+function initPayrollActions() {
+  document.getElementById("btnCopyExcelTable").addEventListener("click", () => {
+    const container = document.getElementById("officialExcelContainer");
+    const range = document.createRange();
+    range.selectNode(container);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    try {
+      document.execCommand("copy");
+      showToast("📋 Tabla oficial copiada con formato y colores para pegar en correo.", "success");
+    } catch (e) {
+      showToast("No se pudo copiar automáticamente.", "error");
+    }
+    window.getSelection().removeAllRanges();
+  });
+
+  document.getElementById("btnAuthorizePayroll").addEventListener("click", () => {
+    if (currentSession.role !== "SUPERADMIN") {
+      return showToast("⛔ Solo 548 - MANUEL YAIR RENDON JIMENEZ puede autorizar la nómina y notificar a Gio y Julio.", "error");
+    }
+    const weekObj = appState.weeks.find(w => w.id === appState.activeWeekId);
+    if (!weekObj) return;
+
+    const { dateDisplay, timeStr } = getNowStrings();
+    const authAt = `${dateDisplay} ${timeStr}`;
+    updateMeta(m => {
+      const w = m.weeks.find(x => x.id === weekObj.id);
+      if (!w) return false;
+      w.authorizedBy = "548 - MANUEL YAIR RENDON JIMENEZ";
+      w.authorizedAt = authAt;
+    }).then(ok => {
+      if (!ok) return;
+
+    const gioEmail = appState.staffPins.NOMINA_GIO.email || "gio.nomina@taller.com";
+    const julioEmail = appState.staffPins.NOMINA_JULIO.email || "julio.nomina@taller.com";
+    const subject = encodeURIComponent(`AUTORIZACIÓN DE BONO SEMANAL - ${weekObj.title}`);
+    const body = encodeURIComponent(
+      `Hola Gio y Julio,\n\nPor medio del presente les confirmo que los bonos semanales correspondientes a "${weekObj.title}" han sido revisados y AUTORIZADOS por 548 - MANUEL YAIR RENDON JIMENEZ.\n\nPueden ingresar al sistema con su perfil de Nómina para consultar la Tabla Oficial autorizada.\n\nSaludos,\n548 - MANUEL YAIR RENDON JIMENEZ`
+    );
+
+    openModal(`
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-lg font-bold">✅ Bono Semanal Autorizado para Nómina</h3>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">✕</button>
+      </div>
+      <p class="text-xs text-muted mb-3">La semana <strong>${weekObj.title}</strong> quedó autorizada oficialmente por <strong>548 - MANUEL YAIR RENDON JIMENEZ</strong>. Gio y Julio ya pueden ver el sello oficial en su sesión.</p>
+      <div class="flex flex-col gap-2">
+        <a href="mailto:${gioEmail},${julioEmail}?subject=${subject}&body=${body}" class="btn btn-success w-full" style="text-decoration:none;">
+          ✉️ Abrir Correo Listo para Gio y Julio
+        </a>
+        <button type="button" class="btn-secondary w-full" onclick="closeModal()">Cerrar</button>
+      </div>
+    `);
+    });
+  });
+
+  document.getElementById("btnRevokePayroll").addEventListener("click", () => {
+    if (currentSession.role !== "SUPERADMIN") return;
+    const weekObj = appState.weeks.find(w => w.id === appState.activeWeekId);
+    if (!weekObj) return;
+    updateMeta(m => {
+      const w = m.weeks.find(x => x.id === weekObj.id);
+      if (!w) return false;
+      w.authorizedBy = null;
+      w.authorizedAt = null;
+    }, "🔓 Autorización semanal revocada.");
+  });
+}
+
+function renderOfficialPayrollView() {
+  const weekObj = appState.weeks.find(w => w.id === appState.activeWeekId);
+  if (!weekObj) {
+    document.getElementById("officialExcelContainer").innerHTML = "<p>No hay semana seleccionada.</p>";
+    return;
+  }
+  const metrics = computeWeekMetrics(appState.activeWeekId);
+
+  const btnAuth = document.getElementById("btnAuthorizePayroll");
+  const btnRevoke = document.getElementById("btnRevokePayroll");
+  const statusText = document.getElementById("payrollAuthStatusText");
+  const metaText = document.getElementById("payrollAuthMetaText");
+
+  if (weekObj && weekObj.authorizedBy) {
+    statusText.innerHTML = `<span style="color:#34d399;">✅ AUTORIZADO PARA PAGO DE NÓMINA</span>`;
+    metaText.textContent = `Autorizado por ${weekObj.authorizedBy} el ${weekObj.authorizedAt}`;
+  } else {
+    statusText.innerHTML = `<span style="color:#fbbf24;">⏳ PENDIENTE DE AUTORIZACIÓN FORMAL (548 - MANUEL YAIR RENDON JIMENEZ)</span>`;
+    metaText.textContent = "Gio y Julio solo deben procesar pago cuando aparezca el sello de autorización.";
+  }
+
+  if (currentSession.role === "SUPERADMIN") {
+    if (weekObj && weekObj.authorizedBy) {
+      btnAuth.classList.add("hidden");
+      btnRevoke.classList.remove("hidden");
+    } else {
+      btnAuth.classList.remove("hidden");
+      btnRevoke.classList.add("hidden");
+    }
+  } else {
+    btnAuth.classList.add("hidden");
+    btnRevoke.classList.add("hidden");
+  }
+
+  const days = ["LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM"];
+  let totalTechBonus = 0;
+  let totalUnits = 0;
+
+  const rowsHtml = metrics.techStats.map(st => {
+    totalTechBonus += st.bonusInfo.amount;
+    totalUnits += st.servicesCount;
+
+    const unitCost = st.servicesCount > 0 ? `$${(st.bonusInfo.amount / st.servicesCount).toFixed(2)}` : "$0.00";
+    const avgOt = st.servicesCount > 0 ? (st.netHours / st.servicesCount).toFixed(2) : "0.00";
+    const nameBg = st.bonusInfo.amount > 0 ? "background:#00ff00; font-weight:bold;" : "";
+
+    const rec = appState.attendance[`${appState.activeWeekId}_${st.tech.id}`] || {};
+    const dayCells = days.map((d, idx) => {
+      const targetDate = addDaysToIso(weekObj.startDate, idx);
+      const dayMins = appState.services
+        .filter(s => s.weekId === appState.activeWeekId && s.techId === st.tech.id && s.date === targetDate && s.dupStatus !== "VOIDED")
+        .reduce((a, b) => a + b.netMins, 0);
+
+      if (rec[d] && rec[d].shift === "DESCANSO") {
+        return `<td style="text-align:center;">DESCANSO</td>`;
+      }
+      if (dayMins === 0 && !rec[d]) {
+        return `<td style="text-align:center;">NO CHECO</td>`;
+      }
+      let presTxt = "";
+      if (rec[d]) {
+        const tardyTxt = rec[d].tardy ? " (R)" : "";
+        presTxt = rec[d].checkOut
+          ? `<br/><span style="font-size:10px; color:#7f3f00;">taller ${fmtHrs(workedMinsOfDay(rec[d]))}${tardyTxt}</span>`
+          : `<br/><span style="font-size:10px; color:#b45309;">sin salida${tardyTxt}</span>`;
+      }
+      return `<td style="text-align:center;">${(dayMins / 60).toFixed(2)}${presTxt}</td>`;
+    }).join("");
+
+    return `
+      <tr>
+        <td style="text-align:center; font-weight:bold;">${st.tech.id}</td>
+        <td style="${nameBg}">${st.tech.name}${st.incidents.length > 0 ? ' (-30h INCIDENCIA)' : ''}</td>
+        <td style="text-align:center;">${st.tech.category}</td>
+        <td style="text-align:right; font-weight:bold;">${st.netHours.toFixed(2)}</td>
+        <td style="text-align:right;">${fmtHrs(st.presenceMins)}${st.missingExit ? ` <span style="font-size:10px; color:#b45309;">(${st.missingExit} s/salida)</span>` : ""}</td>
+        <td style="text-align:center;">${(() => { const u = usagePct(st.netMins, st.presenceMins); return u === null ? "--" : u.toFixed(1) + "%"; })()}</td>
+        <td style="text-align:right; font-weight:bold;">$${st.bonusInfo.amount.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</td>
+        <td class="${st.bonusInfo.cssClass}" style="text-align:center;">${st.pct.toFixed(2)}%</td>
+        <td style="text-align:center;">${st.servicesCount}</td>
+        <td style="text-align:right;">${unitCost}</td>
+        <td style="text-align:center;">${avgOt}</td>
+        <td style="text-align:center;">${st.tech.workshop}</td>
+        ${dayCells}
+      </tr>
+    `;
+  }).join("");
+
+  const grandTotalBonus = totalTechBonus + metrics.coordBonus;
+
+  document.getElementById("officialExcelContainer").innerHTML = `
+    <table class="excel-table">
+      <thead>
+        <tr>
+          <th colspan="19" class="excel-title-row">
+            ${weekObj ? weekObj.title.toUpperCase() : ""} — ${weekObj && weekObj.authorizedBy ? "✅ AUTORIZADO POR 548 - MANUEL YAIR RENDON JIMENEZ" : "⏳ PRELIMINAR SIN AUTORIZACIÓN"}
+          </th>
+        </tr>
+        <tr class="excel-header">
+          <th>No. Emp</th>
+          <th>Nombre</th>
+          <th>Categoría</th>
+          <th>Total Horas</th>
+          <th>Hrs en Taller</th>
+          <th>Aprovech.</th>
+          <th>Bono Alcanzado</th>
+          <th>Productividad</th>
+          <th>Unidades</th>
+          <th>$/Unidad</th>
+          <th>OT/Prom</th>
+          <th>Taller</th>
+          <th>Lunes</th>
+          <th>Martes</th>
+          <th>Miércoles</th>
+          <th>Jueves</th>
+          <th>Viernes</th>
+          <th>Sábado</th>
+          <th>Domingo</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+        <tr style="background:#d9e1f2; font-weight:bold;">
+          <td colspan="3" style="text-align:right;">TOTAL DE PRODUCTIVIDAD PATIO</td>
+          <td style="text-align:right;">${metrics.totalProducedHours.toFixed(2)}</td>
+          <td style="text-align:right;">${metrics.totalPresenceHours.toFixed(2)}</td>
+          <td style="text-align:center;">${metrics.totalPresenceHours > 0 ? ((metrics.totalProducedHours / metrics.totalPresenceHours) * 100).toFixed(1) + "%" : "--"}</td>
+          <td style="text-align:right;">$${totalTechBonus.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</td>
+          <td style="text-align:center;">${metrics.globalPct.toFixed(2)}%</td>
+          <td style="text-align:center;">${totalUnits}</td>
+          <td colspan="10"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div style="display:flex; flex-wrap:wrap; gap:16px; margin-top:14px; align-items:flex-start;">
+      <table class="excel-table" style="width:auto;">
+        <tr class="excel-header">
+          <th>No. Emp</th>
+          <th>Coordinador de Taller</th>
+          <th>Categoría</th>
+          <th>Productividad</th>
+          <th>Bono Alcanzado</th>
+          <th>Meta 100%</th>
+          <th>Meta 85%</th>
+        </tr>
+        <tr>
+          <td style="text-align:center; font-weight:bold;">462</td>
+          <td style="font-weight:bold;">ORDUÑA ARAUJO ALAN MICHEL</td>
+          <td style="text-align:center;">COORDINADOR</td>
+          <td class="${metrics.coordCss}" style="text-align:center;">${metrics.globalPct.toFixed(2)}%</td>
+          <td style="text-align:right; font-weight:bold;">${metrics.coordBonus > 0 ? "$" + metrics.coordBonus.toLocaleString("es-MX", { minimumFractionDigits: 2 }) : "No lo alcanzó"}</td>
+          <td class="bono-verde" style="text-align:right;">$2,557.75</td>
+          <td class="bono-amarillo" style="text-align:right;">$2,060.00</td>
+        </tr>
+        <tr style="background:#f2f2f2; font-weight:bold;">
+          <td colspan="4" style="text-align:right;">GRAN TOTAL NÓMINA BONOS SEMANA:</td>
+          <td style="text-align:right; color:#002060;">$${grandTotalBonus.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</td>
+          <td colspan="2"></td>
+        </tr>
+      </table>
+
+      <table class="excel-table" style="width:auto; text-align:center;">
+        <tr>
+          <td class="bono-azul">108%</td>
+          <td class="bono-verde">96%</td>
+          <td class="bono-amarillo">83%</td>
+          <td class="bono-naranja">71%</td>
+          <td class="bono-rojo">69%</td>
+        </tr>
+        <tr>
+          <td class="bono-azul">52 Hrs</td>
+          <td class="bono-verde">46 Hrs</td>
+          <td class="bono-amarillo">40 Hrs</td>
+          <td class="bono-naranja">34 Hrs</td>
+          <td class="bono-rojo">33 Hrs</td>
+        </tr>
+        <tr>
+          <td>$2,557.75</td>
+          <td>$2,344.00</td>
+          <td>$2,060.41</td>
+          <td>$1,611.86</td>
+          <td class="bono-rojo">$0.00</td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+function addDaysToIso(isoStart, daysToAdd) {
+  const [y, m, d] = isoStart.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + daysToAdd);
+  return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+}
+
+/* ==========================================================================
+   14. PANEL MAESTRO EXCLUSIVO DE 548 - MANUEL YAIR RENDON JIMENEZ
+   ========================================================================== */
+function initSuperAdminLogic() {
+  document.getElementById("newWeekForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (currentSession.role !== "SUPERADMIN") return;
+    const title = document.getElementById("nwTitle").value.trim();
+    const startDate = document.getElementById("nwStart").value;
+    const endDate = document.getElementById("nwEnd").value;
+    const newId = "SEM-" + Date.now();
+
+    updateMeta(m => {
+      m.weeks.push({
+        id: newId,
+        title,
+        startDate,
+        endDate,
+        monthKey: startDate.slice(0, 7),
+        authorizedBy: null,
+        authorizedAt: null
+      });
+    }, `✅ Semana "${title}" creada y activada.`).then(ok => {
+      if (!ok) return;
+      document.getElementById("nwTitle").value = "";
+      try { localStorage.setItem(ACTIVE_WEEK_KEY, newId); } catch (err) {}
+      appState.activeWeekId = newId;
+      if (appState.weeks.some(w => w.id === newId)) {
+        populateWeekSelector();
+        subscribeWeekData();
+      }
+    });
+  });
+
+  document.getElementById("masterParamsForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (currentSession.role !== "SUPERADMIN") return;
+    const tol = Number(document.getElementById("mpTolerance").value) || 10;
+    const aux = Number(document.getElementById("mpAuxMult").value) || 1.5;
+    const win = Number(document.getElementById("mpTeamWindow").value) || 20;
+    const lunch = Math.max(0, Number(document.getElementById("mpLunch").value) || 0);
+    updateMeta(m => {
+      m.config = Object.assign({}, m.config, { toleranceMins: tol, auxMultiplier: aux, teamWindowMins: win, lunchMins: lunch });
+    }, "💾 Parámetros maestros guardados en la nube.");
+  });
+
+  document.getElementById("btnOpenAddTechModal").addEventListener("click", () => {
+    if (currentSession.role !== "SUPERADMIN") return;
+    openModal(`
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-lg font-bold">➕ Alta de Nuevo Técnico en Plantilla</h3>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">✕</button>
+      </div>
+      <form id="addTechModalForm" class="flex flex-col gap-3">
+        <div class="grid-2">
+          <div>
+            <label>Número de Empleado</label>
+            <input type="text" id="ntId" placeholder="Ej. 805" required />
+          </div>
+          <div>
+            <label>PIN Inicial (4 dígitos)</label>
+            <input type="text" id="ntPin" maxlength="4" pattern="[0-9]{4}" placeholder="Ej. 0805" required />
+          </div>
+        </div>
+        <div>
+          <label>Nombre Completo</label>
+          <input type="text" id="ntName" style="text-transform:uppercase;" required />
+        </div>
+        <div class="grid-2">
+          <div>
+            <label>Categoría</label>
+            <select id="ntCat">
+              <option value="TALACHERO">TALACHERO</option>
+              <option value="INSPECCIONISTA">INSPECCIONISTA</option>
+            </select>
+          </div>
+          <div>
+            <label>Taller Asignado</label>
+            <select id="ntWorkshop">
+              <option value="LLANTAS FARADAY">LLANTAS FARADAY</option>
+              <option value="LLANTAS EXPRESS">LLANTAS EXPRESS</option>
+              <option value="LLANTAS FARADAY NOCHE">LLANTAS FARADAY NOCHE</option>
+              <option value="LLANTAS TEPEJI">LLANTAS TEPEJI</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn-success w-full">Guardar Técnico</button>
+      </form>
+    `);
+
+    document.getElementById("addTechModalForm").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const id = document.getElementById("ntId").value.trim();
+      const pin = document.getElementById("ntPin").value.trim();
+      const name = document.getElementById("ntName").value.trim().toUpperCase();
+      const category = document.getElementById("ntCat").value;
+      const workshop = document.getElementById("ntWorkshop").value;
+
+      if (!id || !/^\d{4}$/.test(pin)) {
+        return showToast("Revisa el número de empleado y que el PIN tenga 4 dígitos.", "error");
+      }
+      updateMeta(m => {
+        if (m.technicians.some(t => t.id === id)) {
+          showToast("Ese número de empleado ya existe.", "error");
+          return false;
+        }
+        m.technicians.push({ id, name, pin, pinCustomized: false, category, workshop, active: true });
+      }, `✅ Técnico ${id} - ${name} dado de alta.`).then(ok => { if (ok) closeModal(); });
+    });
+  });
+}
+
+function renderSuperAdminView() {
+  document.getElementById("mpTolerance").value = appState.config.toleranceMins;
+  document.getElementById("mpAuxMult").value = appState.config.auxMultiplier;
+  document.getElementById("mpTeamWindow").value = appState.config.teamWindowMins;
+  document.getElementById("mpLunch").value = Number(appState.config.lunchMins) || 0;
+
+  document.getElementById("saPinAlan").textContent = appState.staffPins.COORDINATOR.pin;
+  document.getElementById("saPinGio").textContent = appState.staffPins.NOMINA_GIO.pin;
+  document.getElementById("saPinJulio").textContent = appState.staffPins.NOMINA_JULIO.pin;
+
+  const tbody = document.getElementById("superAdminTechTableBody");
+  tbody.innerHTML = "";
+
+  appState.technicians.forEach(t => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${t.id}</strong></td>
+      <td>${t.name}</td>
+      <td>${t.category}</td>
+      <td>${t.workshop}</td>
+      <td class="font-mono">${t.pin} ${t.pinCustomized ? '<span class="badge badge-ok">Personal</span>' : '<span class="badge badge-warn">Temporal</span>'}</td>
+      <td>${t.active ? '<span class="badge badge-ok">ACTIVO</span>' : '<span class="badge badge-err">BAJA</span>'}</td>
+      <td class="flex gap-1 flex-wrap">
+        <button type="button" class="btn-warning btn-sm" onclick="resetTechPin('${t.id}')">Reset PIN</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="toggleTechActive('${t.id}')">${t.active ? "Dar Baja" : "Reactivar"}</button>
+        ${t.active ? "" : `<button type="button" class="btn-danger btn-sm" onclick="deleteTechnician('${t.id}')">🗑️ Eliminar</button>`}
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function resetTechPin(techId) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  const t = appState.technicians.find(x => x.id === techId);
+  if (!t) return;
+  const defaultPin = techId === "999" ? "1000" : String(techId).padStart(4, "0").slice(-4);
+  updateMeta(m => {
+    const x = m.technicians.find(y => y.id === techId);
+    if (!x) return false;
+    x.pin = defaultPin;
+    x.pinCustomized = techId === "999";
+  }, `🔑 PIN de ${t.name} restablecido a ${defaultPin}.`);
+}
+
+function resetStaffPin(roleKey) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  const defaults = { COORDINATOR: "0462", NOMINA_GIO: "1111", NOMINA_JULIO: "2222" };
+  updateMeta(m => {
+    if (!m.staffPins[roleKey]) return false;
+    m.staffPins[roleKey].pin = defaults[roleKey];
+  }, `🔑 PIN restablecido a ${defaults[roleKey]}.`);
+}
+
+function toggleTechActive(techId) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  const t = appState.technicians.find(x => x.id === techId);
+  if (!t) return;
+  updateMeta(m => {
+    const x = m.technicians.find(y => y.id === techId);
+    if (!x) return false;
+    x.active = !x.active;
+  }, `Estado de ${t.name} actualizado.`);
+}
+
+function deleteTechnician(techId) {
+  if (currentSession.role !== "SUPERADMIN") return;
+  const t = appState.technicians.find(x => x.id === techId);
+  if (!t) return;
+  if (t.active) {
+    return showToast("⚠️ Primero da de baja al técnico y después elimínalo.", "error");
+  }
+  const srvCount = appState.services.filter(s => s.techId === techId).length;
+  const histNote = srvCount > 0
+    ? `\n\nTiene ${srvCount} orden(es) en el historial. Esas órdenes se conservan, pero aparecerán solo con el número ${techId}.`
+    : "";
+  if (!confirm(`¿Eliminar definitivamente a ${t.id} - ${t.name} de la plantilla?${histNote}\n\nEsta acción no se puede deshacer.`)) return;
+
+  updateMeta(m => {
+    const x = m.technicians.find(y => y.id === techId);
+    if (!x || x.active) return false;
+    m.technicians = m.technicians.filter(y => y.id !== techId);
+  }, `🗑️ ${t.id} - ${t.name} eliminado de la plantilla.`);
+}
+
+/* ==========================================================================
+   15. INICIALIZACIÓN GENERAL
+   ========================================================================== */
+document.addEventListener("DOMContentLoaded", () => {
+  startLiveClocks();
+  initLoginUI();
+  initCaptureFormLogic();
+  initAttendanceLogic();
+  initIncidentsLogic();
+  initPayrollActions();
+  initSuperAdminLogic();
+  bootstrapCloud();
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (currentSession && currentSession.role === "SUPERADMIN" && currentTab === "viewMonthlyChart") renderMonthlyChartView(); }, 200);
+  });
+  window.addEventListener("online", () => refreshSyncBadge());
+  window.addEventListener("offline", () => refreshSyncBadge());
+  refreshSyncBadge();
+
+  document.getElementById("btnResyncLegacy").addEventListener("click", () => {
+    if (!currentSession || currentSession.role !== "SUPERADMIN") return;
+    if (!confirm("Se van a copiar las órdenes, semanas, técnicos y checadas que falten desde la versión anterior.\n\nNo se borra ni se cambia nada de lo que ya existe. Puede tardar unos minutos por las fotos.\n\n¿Continuar?")) return;
+    resyncFromLegacy();
+  });
+
+  document.getElementById("btnExportBackup").addEventListener("click", () => {
+    if (!currentSession || currentSession.role !== "SUPERADMIN") return;
+    exportBackup();
+  });
+
+  document.getElementById("importBackupInput").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file || !currentSession || currentSession.role !== "SUPERADMIN") return;
+    let obj;
+    try {
+      obj = JSON.parse(await file.text());
+    } catch (err) {
+      return showToast("❌ El archivo no es un respaldo válido.", "error");
+    }
+    const n = (obj.services || []).length, t = (obj.technicians || []).length, w = (obj.weeks || []).length;
+    if (!confirm(`Respaldo con ${t} técnicos, ${w} semanas y ${n} órdenes.\n\nSolo se agrega lo que falte en la nube. No se borra ni se cambia nada de lo que ya existe.\n\n¿Importar?`)) return;
+    const prog = document.getElementById("backupProgress");
+    try {
+      const r = await importLegacyState(obj, (done, total) => { prog.textContent = `Subiendo órdenes ${done}/${total}…`; });
+      prog.textContent = "";
+      showToast(`✅ Importado: ${r.techs} técnicos, ${r.weeks} semanas, ${r.services} órdenes nuevas (${r.skipped} ya existían).`, "success");
+    } catch (err) {
+      prog.textContent = "";
+      handleWriteError(err);
+    }
+  });
+
+  document.getElementById("globalWeekSelect").addEventListener("change", (e) => {
+    setActiveWeek(e.target.value);
+  });
+
+  document.getElementById("btnChangeMyPin").addEventListener("click", openChangeOwnPinModal);
+
+  document.getElementById("btnLogout").addEventListener("click", () => {
+    currentSession = null;
+    document.getElementById("mainApp").classList.add("hidden");
+    document.getElementById("loginScreen").classList.remove("hidden");
+  });
+});
+</script>
+</body>
+</html>
